@@ -16,15 +16,14 @@
 """
 Author: Zilogic Systems <code@zilogic.com>
 """
-import serial
+from zaero.bridge.connection_modules import ConnectionModules
 from zaero.bridge.database_module import DatabaseModule
 import zaero.utils.zi_logger as zi_logger
 
 class PDUError(Exception):
     """Represents an error in the PDU Controller."""
 
-
-class PduController(DatabaseModule):
+class PduController(DatabaseModule, ConnectionModules):
     """A library providing keywords for the ZUS-PDU Controller."""
 
     ROBOT_AUTO_KEYWORDS = False
@@ -34,165 +33,12 @@ class PduController(DatabaseModule):
             zi_logger.print_context()
             self.PDU_interface = None
             DatabaseModule.__init__(self)
+            ConnectionModules.__init__(self)
             self.__db_obj = self.get_database_module_object()
             zi_logger.log(f"==== db_obj : {self.__db_obj}")
             zi_logger.log("zaero.utila.PDUController.__init__() : END")
 
-    def pdu_connect(self, device):
-        """Opens connection to the PDU Controller.
-
-        The PDU Controller to connect to is specified by ``device``. This is
-        generally the device name of the serial device corresponding to the USB
-        PDU. An example of serial device name in Linux, is "/dev/ttyUSB0".
-
-        *Example*
-
-        | PDU Connect | /dev/ttyUSB0 |
-        | PDU Connect | COM1         |
-        """
-        zi_logger.print_context()
-        try:
-            self.PDU_interface = serial.Serial(
-                device,
-                baudrate=115200,
-                timeout=2,
-                write_timeout=2,
-                parity=serial.PARITY_NONE,
-                bytesize=serial.EIGHTBITS,
-                stopbits=serial.STOPBITS_ONE,
-            )
-
-        except (serial.SerialException, ValueError) as err:
-            raise PDUError(f"Connection Failed {device}") from err
-
-    
-    def pdu_disconnect(self,device):
-        """Closes connection to the PDU Controller."""
-        zi_logger.print_context()
-        try:
-            self.PDU_interface.close()
-
-        except (AttributeError, serial.serialutil.PortNotOpenError) as error:
-            raise PDUError("No Device Connected") from error
-
-    def _PDU(self, port: int, PDU_func=None) -> bytes:
-        """Converts cmd to hex and writes to serial Device.
-
-        - port - Switch ON the specified PDU.
-        - PDU_func - Passing `toggle`/True/False. Defaults to ``True``.
-
-        *Returns*
-
-        _bytes_ - Returns bytes to Serial device.
-        """
-        if PDU_func == "on":
-            cmd = f"S{port}\r"
-        elif PDU_func == "off":
-            cmd = f"C{port}\r"
-        elif PDU_func == "read":
-            cmd = 'R'
-        else: # Toggle ON/OFF
-            cmd = f"T{port}"
-
-
-        self.PDU_interface.write(cmd.encode())
-        output = self.PDU_interface.read_until("OK".encode())
-        return output
-
-    def _check_ports(self) -> list:
-        """Checks for the currently active ports.
-
-        *Return:*
-        List - Return active port list.
-        """
-        res = self._PDU(port=0, PDU_func="read")
-        char_to_remove = b"R\r\nOK"
-        result_bytes = b""
-        ports = []
-
-        for char in res:
-            byte_char = bytes([char])
-
-            if byte_char not in char_to_remove:
-                result_bytes += byte_char
-
-        hex_value = result_bytes.decode("utf-8")
-
-        decimal_value = int(hex_value, 16)
-
-        for i in range(8):
-            if decimal_value & (1 << (7 - i)):
-                ports.append(i + 1)
-
-        return ports
-
-
-    def check_port_active(self, device, port_num: int) -> bool:
-        """Check the PDU active status specified by ``port``.
-
-        ``port`` must be a value in the range 1 to 8.
-
-        *Return:*
-        bool - Returns True if PDU is ON, else False
-
-        *Example*
-
-        | Check Port Active |  1 |
-        | Check Port Active |  5 |
-        """
-        zi_logger.print_context()
-        if port_num in self._check_ports():
-            return True
-
-        return False
-
-
-    def check_all_active_ports(self,device) -> str:
-        """Checks for all the active ports.
-
-        *Return:*
-        str - Return active ports in string format.
-        """
-        zi_logger.print_context()
-        on_port_list = self._check_ports()
-        ports = ", ".join(str(num) for num in on_port_list)
-
-        return f"Currently on ports: {ports}"
-
-
-    def check_port_on(self,device, port: int) -> None:
-        """Checks specific port in a PDU is in ON state.
-
-        ``port`` must be a value in the range 1 to 8.
-
-        *Example*
-
-        | Check Port ON |  1 |
-        | Check Port ON |  5 |
-        """
-        zi_logger.print_context()
-        if port in self._check_ports():
-            return
-        raise PDUError(f"{port} is in OFF state")
-
-
-    def check_port_off(self,device, port: int) -> None:
-        """Checks specific port in a PDU is in OFF state.
-
-        ``port`` must be a value in the range 1 to 8.
-
-        *Example*
-
-        | Check Port OFF |  1 |
-        | Check Port OFF |  5 |
-        """
-        zi_logger.print_context()
-        if port not in self._check_ports():
-            return
-        raise PDUError(f'{port} is in ON state')
-
-
-    def pdu_on(self, device, port: int) -> None:
+    def pdu_on(self, device, port: int) -> bytes:
         """Turn ON the PDU specified by ``port``.
 
         ``port`` must be a value in the range 1 to 8.
@@ -203,12 +49,15 @@ class PduController(DatabaseModule):
         | PDU ON |  5 |
         """
         zi_logger.print_context()
-        if self._PDU(port, "on"):
-            return
-        raise PDUError(f"Invalid command \n Unable to turn on port {port}")
+        connection = self.__db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"S{port}\r"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return output
 
-
-    def pdu_off(self, device, port: int) -> None:
+    def pdu_off(self, device, port: int) -> bytes:
         """Turn OFF the PDU switch specified by ``port``.
 
         ``port`` must be a value in the range 1 to 8.
@@ -219,24 +68,43 @@ class PduController(DatabaseModule):
         | PDU OFF | 4 |
         """
         zi_logger.print_context()
-        if self._PDU(port, "off"):
-            return
-        raise PDUError(f"Invalid command \n Unable to turn off port {port}")
+        connection = self.__db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"C{port}\r"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return output
 
+    def pdu_switch_all(self,device) -> bytes:
+        """Turn ON all PDU ports.
 
+        *Example*
 
-    def pdu_switch_all(self,device) -> None:
-        """Sets all PDUs to ON state."""
+        | PDU SWITCH ALL |
+        """
         zi_logger.print_context()
-        if self._PDU("A", "on"):
-            return
-        raise PDUError("Unable to turn on all ports")
+        connection = self.__db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"SA\r"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return output.strip()
 
+    def pdu_reset_all(self,device) -> bytes:
+        """Turn OFF all PDU ports.
 
-    def pdu_reset_all(self,device) -> None:
-        """Sets all PDUs to OFF state."""
+        *Example*
+    
+        | PDU RESET ALL |
+        """
         zi_logger.print_context()
-        if self._PDU("A", "off"):
-            return
-        raise PDUError("Unable to turn off all ports")
+        connection = self.__db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"CA\r"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return output.strip()
 
