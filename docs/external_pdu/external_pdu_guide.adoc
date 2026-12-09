@@ -1,0 +1,341 @@
+== PDU Support in Zaero
+
+This guide explains how to add an external PDU (Power Distribution Unit)
+to a Zaero platform plugin, which APIs are available, how to configure
+the YAML, and how to use the PDU in a test script.
+
+Placeholders used in this guide:
+
+[cols=",,",options="header",]
+|===
+|Placeholder |Meaning |Example
+|`+<plugin_repo>+` |Your platform plugin repository |`+my-platform-zap+`
+
+|`+<plugin_name>+` |Your plugin's Python package name (also the YAML
+`+type+` value) |`+myplatform+`
+
+|`+<PluginName>Pdu+` |PDU class name inside the plugin
+|`+MyPlatformPdu+`
+|===
+
+'''''
+
+[[1-overview]]
+=== 1. Overview
+
+Two PDU implementations are supported:
+
+[cols=",,",options="header",]
+|===
+|PDU type |Implementation |Selected by
+|Internal (Zilogic PDU) |Zaero built-in PDU (zaero utils)
+|`+type: 'zaero'+` in YAML
+
+|External (any other PDU) |`+<plugin_repo>/<plugin_name>/pdu.py+`
+|`+type: '<plugin_name>'+` in YAML
+|===
+
+Both implementations expose the *same API names* (`+pdu_on+`,
+`+pdu_off+`, `+pdu_switch_all+`, `+pdu_reset_all+`). Test scripts do not
+change when the PDU changes; only the YAML `+type+` and `+prompt+`
+change.
+
+The template in Section 3 ships with the *Zilogic PDU commands* as a
+reference. To support another PDU, replace those commands with your
+PDU's commands.
+
+==== Call flow
+
+....
+Test script
+  └─ initialize.pdu_on("pdu", port)
+       └─ YAML pdu.type
+            ├─ 'zaero'        → Zaero built-in PDU
+            └─ '<plugin_name>'  → <plugin_name>/pdu.py  (<PluginName>Pdu)
+                   └─ YAML pdu.connection ('serial') → SerialInterface
+                          └─ execute_command("pdu", "<command>")
+                                 └─ writes command, reads until YAML pdu.prompt
+....
+
+'''''
+
+[[2-file-location]]
+=== 2. File location
+
+....
+<plugin_repo>/
+└── <plugin_name>/
+    └── pdu.py          ← external PDU implementation
+....
+
+'''''
+
+[[3-writing-an-external-pdu]]
+=== 3. Writing an external PDU
+
+[[template-plugin_namepdupy]]
+==== Template: `+<plugin_name>/pdu.py+`
+
+[source,python]
+----
+from zaero.bridge.database_module import DatabaseModule
+from zaero.bridge.connection_modules import ConnectionModules
+import zaero.utils.zi_logger as zi_logger
+
+class <PluginName>Pdu(DatabaseModule, ConnectionModules):
+
+    def __init__(self):
+        zi_logger.print_context()
+        DatabaseModule.__init__(self)
+        ConnectionModules.__init__(self)
+        self.db_obj = self.get_database_module_object()
+
+    def pdu_on(self, device, port):
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"S{port}\r"                      # <-- replace with your PDU command
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return str(output).strip()
+
+    def pdu_off(self, device, port):
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"C{port}\r"                      # <-- replace with your PDU command
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return str(output).strip()
+
+    def pdu_switch_all(self, device):
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = "SA\r"                            # <-- replace with your PDU command
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return str(output).strip()
+
+    def pdu_reset_all(self, device):
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = "CA\r"                            # <-- replace with your PDU command
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error != '':
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return str(output).strip()
+----
+
+==== Rules
+
+[arabic]
+. *Do not rename methods or change their arguments.* Test scripts and
+Zaero call them by these exact names.
+. *Replace only the `+command = ...+` line* in each method with your
+PDU's command.
+. *Add your PDU's line terminator* to the command (for example `+\r+`,
+`+\r\n+` or `+\n+`). The serial interface sends PDU commands exactly as
+given and does *not* add a newline.
+. *Set `+prompt+` in the YAML* to the text your PDU sends back when a
+command completes (for example `+OK+`, `+>+`, `+Done+`).
+. Every method returns the PDU's response as a stripped string.
+
+[[reference-commands-zilogic-pdu--replace-these]]
+==== Reference commands (Zilogic PDU) — replace these
+
+[cols=",,",options="header",]
+|===
+|Method |Reference command |Action
+|`+pdu_on(device, port)+` |`+f"S{port}\r"+` |Turn ON one outlet
+|`+pdu_off(device, port)+` |`+f"C{port}\r"+` |Turn OFF one outlet
+|`+pdu_switch_all(device)+` |`+"SA\r"+` |Turn ON all outlets
+|`+pdu_reset_all(device)+` |`+"CA\r"+` |Turn OFF all outlets
+|===
+
+==== Example: adapting to another PDU
+
+Assume a PDU that uses `+ON <n>+` / `+OFF <n>+` / `+ON ALL+` /
+`+OFF ALL+`, ends commands with `+\r\n+`, and replies with `+>+`.
+
+[source,python]
+----
+def pdu_on(self, device, port):
+    ...
+    command = f"ON {port}\r\n"        # was: f"S{port}\r"
+    ...
+
+def pdu_off(self, device, port):
+    ...
+    command = f"OFF {port}\r\n"       # was: f"C{port}\r"
+    ...
+
+def pdu_switch_all(self, device):
+    ...
+    command = "ON ALL\r\n"            # was: "SA\r"
+    ...
+
+def pdu_reset_all(self, device):
+    ...
+    command = "OFF ALL\r\n"           # was: "CA\r"
+    ...
+----
+
+YAML for this PDU: `+prompt: '>'+`.
+
+If your PDU has no "all outlets" command, implement `+pdu_switch_all+` /
+`+pdu_reset_all+` by looping over the outlet numbers and sending the
+single-outlet command for each.
+
+'''''
+
+[[4-api-reference]]
+=== 4. API reference
+
+All APIs are called through the `+initialize+` fixture.
+
+[[pdu-apis-plugin_namepdupy]]
+==== PDU APIs (`+<plugin_name>/pdu.py+`)
+
+[cols=",,,",options="header",]
+|===
+|API |Arguments |Returns |Description
+|`+pdu_on(device, port)+` |`+device+`: PDU alias in YAML
+(`+"pdu"+`)`+port+`: outlet number |PDU response (str) |Power ON the
+given outlet
+
+|`+pdu_off(device, port)+` |same as above |PDU response (str) |Power OFF
+the given outlet
+
+|`+pdu_switch_all(device)+` |`+device+`: PDU alias |PDU response (str)
+|Power ON all outlets
+
+|`+pdu_reset_all(device)+` |`+device+`: PDU alias |PDU response (str)
+|Power OFF all outlets
+|===
+
+All four raise `+RuntimeError+` if the command cannot be executed.
+
+==== Connection and helper APIs
+
+[cols=",",options="header",]
+|===
+|API |Description
+|`+connect_with_device("pdu")+` |Opens the serial port using
+`+serial_port+` and `+serial_baudrate+` from the YAML. Returns `+True+`
+or `+False+`.
+
+|`+close_connection("pdu")+` |Closes the PDU serial connection.
+
+|`+read_from_database("pdu", "<key>")+` |Reads a value from the YAML,
+for example an outlet number:
+`+read_from_database("pdu", "extender1")+`.
+|===
+
+'''''
+
+[[5-yaml-configuration]]
+=== 5. YAML configuration
+
+Update the `+pdu+` block in `+infra.yaml+`:
+
+[source,yaml]
+----
+pdu:
+    device_present: True            # Indicates whether the PDU device is available
+    type: '<plugin_name>'           # 'zilogic' = Zaero built-in PDU, '<plugin_name>' = external PDU (pdu.py)
+    connection: 'serial'            # Connection method used to access the PDU
+    serial_port: '/dev/ttyUSB0'     # Serial port used to communicate with the PDU
+    serial_baudrate: 115200         # Baud rate of the PDU serial port
+    prompt: 'OK'                    # Text the PDU returns when a command completes
+    controller: 2                   # PDU outlet number assigned to the controller
+    extender1: 1                    # PDU outlet number assigned to extender1
+    extender2: 3                    # PDU outlet number assigned to extender2
+    extender3: 4                    # PDU outlet number assigned to extender3
+----
+
+[cols=",,",options="header",]
+|===
+|Key |Change when switching PDU? |Notes
+|`+type+` |*Yes* |`+'zaero'+` or `+'<plugin_name>'+`
+
+|`+prompt+` |*Yes* |Must match your PDU's completion response exactly
+(case-sensitive)
+
+|`+serial_port+`, `+serial_baudrate+` |If different |Match your PDU's
+port and baud rate
+
+|`+controller+`, `+extender1..3+` |If wiring differs |Outlet each device
+is plugged into; add or rename keys to match your testbed
+
+|`+connection+` |No |Keep `+'serial'+`
+|===
+
+==== Important
+
+* *Keep the device alias as `+pdu+`* (or any name starting with `+pdu+`,
+such as `+pdu2+`). The serial interface uses the alias to recognise a
+PDU and send the command as-is. Any other alias is treated as a Linux
+console and gets a newline appended.
+* The serial interface removes the *first and last line* of the PDU
+response (the echoed command and the prompt line), and returns the rest.
+
+'''''
+
+[[6-using-the-pdu-in-a-test-script]]
+=== 6. Using the PDU in a test script
+
+[source,python]
+----
+from <plugin_name>.common_utils import report_logger
+import time
+
+def test_sample_pdu(initialize):
+    report_logger.print_test("Entering test_sample_pdu")
+    try:
+        step_index = 1
+        initialize.connect_with_device("pdu")
+
+        report_logger.print_step(f"Step {step_index}: Turn on all ports of PDU")
+        initialize.pdu_switch_all("pdu")
+        step_index += 1
+
+        report_logger.print_step(f"Step {step_index}: Turn off Extender port")
+        extender_port = initialize.read_from_database('pdu', 'extender1')
+        initialize.pdu_off("pdu", extender_port)
+        time.sleep(10)
+        step_index += 1
+
+        report_logger.print_step(f"Step {step_index}: Turn on Extender port")
+        initialize.pdu_on("pdu", extender_port)
+        time.sleep(10)
+    except Exception as e:
+        report_logger.print_error(f"FAIL: Exception occurred during test execution: {str(e)}")
+    finally:
+        initialize.close_connection("pdu")
+        report_logger.print_test("Exiting test_sample_pdu")
+----
+
+==== Steps
+
+[arabic]
+. `+connect_with_device("pdu")+` — open the PDU serial connection.
+. `+read_from_database("pdu", "<device>")+` — get the outlet number for
+a device.
+. Call `+pdu_on+` / `+pdu_off+` / `+pdu_switch_all+` /
+`+pdu_reset_all+`.
+. `+close_connection("pdu")+` in `+finally+`, so the port is released
+even if the test fails.
+
+Run:
+
+[source,bash]
+----
+pytest <path_to_tests>/<sample_pdu_test_file>.py -v
+----
+
+'''''

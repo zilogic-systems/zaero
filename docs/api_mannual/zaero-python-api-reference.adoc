@@ -1,0 +1,3369 @@
+= zaero - Python API
+Zilogic Systems
+:subtitle: API Reference
+:revision: 1.0.0
+
+== Introduction
+
+zaero is a Python test automation library from Zilogic Systems. Every keyword of the zaero Robot Framework library is also a plain Python method, so the same operations can be driven from a Robot test, a Python script or a pytest suite. The API is organised into 12 libraries with 111 methods in total.
+
+=== Library Overview
+
+[cols="25,35,40", options="header"]
+|===
+| Library | Module | Purpose
+| <<connection,Connection>> | `zaero.map.connection` | Provides keywords to establish connections with different devices that use different connection types (SSH, ADB, Serial)
+| <<database,Database>> | `zaero.map.database` | Library providing keywords to load and read the testbed configuration.
+| <<platform,platform>> | `zaero.map.platform` | Library providing the keyword to load a platform library into zaero.
+| <<client,Client>> | `zaero.map.client` | This library provides keywords to handle basic functionality for various clients across different platforms including Windows, Linux, Android, and iOS.
+| <<ping,Ping>> | `zaero.map.ping` | This library provides keywords to handle basic network reachability functions for various clients across different platforms, including Windows and Linux.
+| <<operatingsystem,OperatingSystem>> | `zaero.map.operating_system` | Library providing operating system keywords, dispatched to the platform library of each device.
+| <<interface,Interface>> | `zaero.map.interface` | Library providing AP side interface, SSID, VAP and bridge/WAN configuration keywords, dispatched to the platform library of each device.
+| <<packetsniffer,PacketSniffer>> | `zaero.map.packet_sniffer` | PacketSniffer is a Robot Framework test library designed for wireless sniffing automation.
+| <<packetcapture,PacketCapture>> | `zaero.map.packet_capture` | PacketCapture is a Robot Framework test library for capturing packets with tcpdump on remote devices.
+| <<pducontrol,PduControl>> | `zaero.map.pdu` | Library for switching the ports of a power distribution unit (PDU).
+| <<trafficgenerator,TrafficGenerator>> | `zaero.map.traffic_generator` | Library for iperf3 traffic generation on testbed devices, over the connection of each device (SSH).
+| <<ui,Ui>> | `zaero.map.ui` | Library providing web UI methods, dispatched to the `FeatureUi` class of the platform of each device.
+|===
+
+== Using this Library
+
+Every keyword of the Robot library is a plain Python method, so the same operations can be driven from a script or a pytest suite. Create one `zaero` object, load the platform libraries and the testbed configuration, then call the methods with the device name first.
+
+[source,python]
+----
+from zaero import zaero
+from zaero.map.platform import platform
+platform.configure_platform("linux", external=False)
+z = zaero()
+z.initialize_database("./config") # directory holding infra.yaml
+z.connect_with_device("controller_lan_client_1")
+ip = z.get_client_ipv4("controller_lan_client_1")
+z.close_connection("controller_lan_client_1")
+----
+
+=== Conventions
+
+* `z` in the examples is the `zaero` object created above.
+* The `Interface` library is not part of the `zaero` object. Create it separately:
++
+[source,python]
+----
+from zaero.map.interface import Interface
+iface = Interface()
+----
+
+* The device names used in the examples are the ones defined in `zaero/config/infra.yaml`. Run `python -m zaero init_config` to copy this file into the working directory.
+* The first argument of every method is the device name.
+* Methods marked *Python only* have no Robot keyword and can only be called from Python.
+* Example lines that could not be converted from the Robot docstring examples are kept as comments.
+
+<<<
+
+[[connection]]
+== Connection
+
+*Module:* `zaero.map.connection`
+
+Provides keywords to establish connections with different devices that use different connection types (SSH, ADB, Serial)
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<connection-connect_with_device,connect_with_device>> | Establish a remote connection with the specified device and return the status.
+| <<connection-is_device_alive,is_device_alive>> | Check whether the remote connection to the device is still active.
+| <<connection-execute_command,execute_command>> | Execute a shell command on the specified device and return the requested output.
+| <<connection-close_connection,close_connection>> | Close the remote connection to the specified device.
+| <<connection-get_file,get_file>> | Download a file from the remote device to the local machine.
+| <<connection-put_file,put_file>> | Upload a file from the local machine to the remote device.
+|===
+
+[[connection-connect_with_device]]
+=== connect_with_device
+
+*Robot keyword:* `Connect With Device`
+
+[source,python]
+----
+z.connect_with_device(device: str)
+----
+
+Establish a remote connection with the specified device. If `device_present` is False for the device, nothing is done and None is returned.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The connection status: True if the connection is established, False if it could not be established (the error is logged), None if the device is not present
+
+.Example
+[source,python]
+----
+z.connect_with_device('controller')
+ok = z.connect_with_device('controller_lan_client_1')
+----
+
+[[connection-is_device_alive]]
+=== is_device_alive
+
+*Robot keyword:* `Is Device Alive`
+
+[source,python]
+----
+z.is_device_alive(device: str)
+----
+
+Check whether the remote connection to the device is still active.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+*Returns:* True if the device is reachable, False otherwise
+
+.Example
+[source,python]
+----
+ret = z.is_device_alive('controller')
+ret = z.is_device_alive('controller_lan_client_1')
+----
+
+[[connection-execute_command]]
+=== execute_command
+
+*Robot keyword:* `Execute Command`
+
+[source,python]
+----
+z.execute_command(device, command: str, return_stdout: bool = True, return_stderr: bool = False,
+        return_rc: bool = False, timeout: int = 30, blocking_call: bool = True)
+----
+
+Execute a shell command on the specified device and return the requested output.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `command` | The shell command to run on the device
+| `return_stdout` | If True, include stdout in the return value (default: True)
+| `return_stderr` | If True, include stderr in the return value (default: False)
+| `return_rc` | If True, include the return code in the return value (default: False)
+| `timeout` | The time in seconds to wait for the command to complete (default: 30)
+| `blocking_call` | If True, wait for the command to finish (default: True)
+|===
+
+*Returns:* Stdout, stderr, and/or return code depending on the flags set
+
+.Example
+[source,python]
+----
+out = z.execute_command('controller', 'uname -a')
+out, err = z.execute_command('controller', 'cat /etc/os-release', return_stderr=True)
+out = z.execute_command('controller', 'opkg update', timeout=120)
+----
+
+[[connection-close_connection]]
+=== close_connection
+
+*Robot keyword:* `Close Connection`
+
+[source,python]
+----
+z.close_connection(device: str)
+----
+
+Close the remote connection to the specified device. Skips if the device is marked as not present in the database.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+z.close_connection('controller')
+z.close_connection('controller_lan_client_1')
+----
+
+[[connection-get_file]]
+=== get_file
+
+*Robot keyword:* `Get File`
+
+[source,python]
+----
+z.get_file(device: str, source: str, destination: str)
+----
+
+Download a file from the remote device to the local machine.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `source` | The full path of the file on the remote device
+| `destination` | The local path where the file will be saved
+|===
+
+.Example
+[source,python]
+----
+z.get_file('controller', '/tmp/log.txt', '/home/user/log.txt')
+----
+
+[[connection-put_file]]
+=== put_file
+
+*Robot keyword:* `Put File`
+
+[source,python]
+----
+z.put_file(device: str, source: str, destination: str)
+----
+
+Upload a file from the local machine to the remote device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `source` | The local path of the file to upload
+| `destination` | The full path on the remote device where the file will be placed
+|===
+
+.Example
+[source,python]
+----
+z.put_file('controller', '/home/user/config.txt', '/tmp/config.txt')
+----
+
+<<<
+
+[[database]]
+== Database
+
+*Module:* `zaero.map.database`
+
+Library providing keywords to load and read the testbed configuration.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<database-initialize_database,initialize_database>> | Load all the testbed configuration files in a directory into the in-memory database.
+| <<database-read_from_database,read_from_database>> | Read a value from the in-memory testbed database.
+| <<database-write_into_database,write_into_database>> | Write a value into the in-memory testbed database.
+| <<database-get_testbed_devices,get_testbed_devices>> | Retrieve the list of device names whose device_present is True.
+| <<database-get_random_ssid,get_random_ssid>> | Generate a random SSID string
+|===
+
+[[database-initialize_database]]
+=== initialize_database
+
+*Robot keyword:* `Initialize Database`
+
+[source,python]
+----
+z.initialize_database(config_path)
+----
+
+Load all the testbed configuration files in a directory into the in-memory database.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `config_path` | The directory that holds the config files. Every `.yaml`/`.yml` and `.json` file in it is read, in file-name order, and the entries are merged by device name, so a later file adds fields to a device defined in an earlier one. Sub-directories are skipped.
+|===
+
+*Raises:* `RuntimeError` if the directory is not present, or a config file cannot be read. Passing the path of a single file fails.
+
+.Example
+[source,python]
+----
+z.initialize_database('./config') # directory holding infra.yaml
+----
+
+[[database-read_from_database]]
+=== read_from_database
+
+*Robot keyword:* `Read From Database`
+
+[source,python]
+----
+z.read_from_database(*args)
+----
+
+Read a value from the in-memory testbed database.
+
+* Pass two arguments (device, key) to read a specific field.
+* Pass one argument to read all fields for a device.
+
+*Returns:* The stored value for the given device and key
+
+.Example
+[source,python]
+----
+val = z.read_from_database('controller', 'platform')
+val = z.read_from_database('controller', 'connection')
+----
+
+[[database-write_into_database]]
+=== write_into_database
+
+*Robot keyword:* `Write Into Database`
+
+[source,python]
+----
+z.write_into_database(*args)
+----
+
+Write a value into the in-memory testbed database.
+
+* Pass three arguments (device, key, value) to write a top-level field.
+* Pass four arguments (device, key1, key2, value) to write a nested field.
+
+.Example
+[source,python]
+----
+z.write_into_database('controller', 'platform', 'rdkbmeshzap')
+z.write_into_database('controller', 'radio', '2g_channel', '6')
+----
+
+[[database-get_testbed_devices]]
+=== get_testbed_devices
+
+*Robot keyword:* `Get Testbed Devices`
+
+[source,python]
+----
+z.get_testbed_devices()
+----
+
+Retrieve the list of device names in the testbed database that have `device_present: True`.
+
+*Returns:* A list of device name strings. Devices with `device_present: False`, or with no `device_present` field, are left out.
+
+.Example
+[source,python]
+----
+devices = z.get_testbed_devices()
+----
+
+[[database-get_random_ssid]]
+=== get_random_ssid
+
+*Robot keyword:* `Get Random Ssid`
+
+[source,python]
+----
+z.get_random_ssid()
+----
+
+Generate a random SSID string
+
+*Returns:* A string
+
+.Example
+[source,python]
+----
+ssid = z.get_random_ssid()
+----
+
+<<<
+
+[[platform]]
+== platform
+
+*Module:* `zaero.map.platform`
+
+Library providing the keyword to load a platform library into zaero.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<platform-configure_platform,configure_platform>> | Load a platform library and add its keywords to the zaero library.
+|===
+
+[[platform-configure_platform]]
+=== configure_platform
+
+*Robot keyword:* `Configure Platform`
+
+[source,python]
+----
+z.configure_platform(os_name: str, external=True)
+----
+
+Load a platform library and add its keywords to the zaero library.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `os_name` | The platform module name, which must define a class of the same name, e.g. linux or android
+| `external` | If True, import `os_name` as a top-level package, otherwise import `zaero.<os_name>` (default: True)
+|===
+
+*Raises:* An exception if the module has no class named `os_name`
+
+.Example
+[source,python]
+----
+z.configure_platform('rdkbmeshzap')
+z.configure_platform('linux', external=False)
+----
+
+<<<
+
+[[client]]
+== Client
+
+*Module:* `zaero.map.client`
+
+This library provides keywords to handle basic functionality for various clients across different platforms including Windows, Linux, Android, and iOS.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<client-get_client_os,get_client_os>> | Get OS name of the specified device.
+| <<client-get_client_ipv4,get_client_ipv4>> | Get IPV4 address of the given client device.
+| <<client-set_client_radio_state,set_client_radio_state>> | Enable or disable radio of the given wlan client device
+| <<client-get_client_radio_state,get_client_radio_state>> | Retrieve the radio state given wlan client device
+| <<client-set_client_interface_state,set_client_interface_state>> | Enable or disable interface of the given client device
+| <<client-get_client_interface_state,get_client_interface_state>> | Retrieve the interface state whether it's enabled/disabled for given client device
+| <<client-check_ap_ssid_visibility,check_ap_ssid_visibility>> | Verifies if the ssid configured on the AP is visible to the client device.
+| <<client-get_client_bssid_visibility,get_client_bssid_visibility>> | Retrieve the BSSID for the given SSID.
+| <<client-connect_client_to_ssid,connect_client_to_ssid>> | Connect a client device to the specified WiFi SSID.
+| <<client-get_client_connected_ssid,get_client_connected_ssid>> | Retrieve the SSID to which the client device connected currently.
+| <<client-get_client_channel,get_client_channel>> | Retrieve the channel of the currently connected WiFi network on the specified device
+| <<client-remove_client_connection,remove_client_connection>> | Remove the connection based on name assigned to the connection.
+| <<client-remove_all_wifi_connections,remove_all_wifi_connections>> | Remove all wifi connections based on device.
+| <<client-get_client_bandwidth,get_client_bandwidth>> | Retrieve the bandwidth of the currently connected WiFi network on the specified device
+| <<client-get_client_encryption,get_client_encryption>> | Retrieve the encryption of the currently connected WiFi network on the specified device
+| <<client-get_client_frequency,get_client_frequency>> | Retrieve the frequency of the currently connected WiFi network on the specified device
+| <<client-get_client_rssi,get_client_rssi>> | Retrieve the RSSI value of the currently connected WiFi network on the specified device
+| <<client-disconnect_wifi_client,disconnect_wifi_client>> | Disconnect the wifi client from the currently connected wireless network.
+|===
+
+[[client-get_client_os]]
+=== get_client_os
+
+*Robot keyword:* `Get Client Os`
+
+[source,python]
+----
+z.get_client_os(device: str) -> str
+----
+
+Get OS name of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The OS name of the given client device
+
+.Example
+[source,python]
+----
+ret = z.get_client_os('controller_lan_client_1')
+ret = z.get_client_os('controller_wlan_client_1')
+----
+
+[[client-get_client_ipv4]]
+=== get_client_ipv4
+
+*Robot keyword:* `Get Client Ipv4`
+
+[source,python]
+----
+z.get_client_ipv4(device: str) -> str
+----
+
+Get IPV4 address of the given client device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The IPV4 address of the given client device
+
+.Example
+[source,python]
+----
+ret = z.get_client_ipv4('controller_lan_client_1')
+ret = z.get_client_ipv4('controller_wlan_client_1')
+----
+
+[[client-set_client_radio_state]]
+=== set_client_radio_state
+
+*Robot keyword:* `Set Client Radio State`
+
+[source,python]
+----
+z.set_client_radio_state(device: str, state: int)
+----
+
+Enable or disable radio of the given wlan client device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+| `state` | The desired state of the radio: `1` = Radio ON; `0` = Radio OFF
+|===
+
+.Example
+[source,python]
+----
+z.set_client_radio_state('controller_wlan_client_1', 0)
+z.set_client_radio_state('controller_wlan_client_1', 1)
+z.set_client_radio_state('extender1_wlan_client_1', 0)
+z.set_client_radio_state('extender1_wlan_client_1', 1)
+----
+
+[[client-get_client_radio_state]]
+=== get_client_radio_state
+
+*Robot keyword:* `Get Client Radio State`
+
+[source,python]
+----
+z.get_client_radio_state(device: str) -> int
+----
+
+Retrieve the radio state given wlan client device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The radio state: `Enabled - 1`; `Disabled - 0`
+
+.Example
+[source,python]
+----
+ret = z.get_client_radio_state('controller_wlan_client_1')
+ret = z.get_client_radio_state('extender1_wlan_client_1')
+----
+
+[[client-set_client_interface_state]]
+=== set_client_interface_state
+
+*Robot keyword:* `Set Client Interface State`
+
+[source,python]
+----
+z.set_client_interface_state(device: str, state: int)
+----
+
+Enable or disable interface of the given client device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+| `state` | The desired state of the interface: `1` = Interface ON; `0` = Interface OFF
+|===
+
+.Example
+[source,python]
+----
+z.set_client_interface_state('controller_lan_client_1', 0)
+z.set_client_interface_state('controller_lan_client_1', 1)
+z.set_client_interface_state('controller_wlan_client_1', 0)
+z.set_client_interface_state('controller_wlan_client_1', 1)
+----
+
+[[client-get_client_interface_state]]
+=== get_client_interface_state
+
+*Robot keyword:* `Get Client Interface State`
+
+[source,python]
+----
+z.get_client_interface_state(device: str) -> int
+----
+
+Retrieve the interface state whether it's enabled/disabled for given client device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The interface state: `Enabled - 1` (Interface up); `Disabled - 0` (Interface down)
+
+.Example
+[source,python]
+----
+ret = z.get_client_interface_state('controller_lan_client_1')
+ret = z.get_client_interface_state('controller_wlan_client_1')
+----
+
+[[client-check_ap_ssid_visibility]]
+=== check_ap_ssid_visibility
+
+*Robot keyword:* `Check Ap Ssid Visibility`
+
+[source,python]
+----
+z.check_ap_ssid_visibility(device: str, ssid: str)
+----
+
+Verifies if the ssid configured on the AP is visible to the client device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+| `ssid` | Specified a given ssid name.
+|===
+
+*Raises:* Exception when the scanned ssid doesn't match the expected ssid.
+
+.Example
+[source,python]
+----
+z.check_ap_ssid_visibility('controller_wlan_client_1', 'Openwrt')
+z.check_ap_ssid_visibility('extender1_wlan_client_1', 'Openwrt')
+----
+
+[[client-get_client_bssid_visibility]]
+=== get_client_bssid_visibility
+
+*Robot keyword:* `Get Ap Bssid Visibility`
+
+[source,python]
+----
+z.get_client_bssid_visibility(device: str, ssid: str) -> str
+----
+
+Retrieve the BSSID for the given SSID.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+| `ssid` | Specified a given ssid name.
+|===
+
+*Returns:* Specifies the availability of bssid name.
+
+.Example
+[source,python]
+----
+ret = z.get_client_bssid_visibility('controller_wlan_client_1', 'Openwrt')
+ret = z.get_client_bssid_visibility('extender1_wlan_client_1', 'Openwrt')
+----
+
+[[client-connect_client_to_ssid]]
+=== connect_client_to_ssid
+
+*Robot keyword:* `Connect Client To Ssid`
+
+[source,python]
+----
+z.connect_client_to_ssid(device: str, ssid: str, password: str = None, bssid: str = None,
+        hidden: str = False)
+----
+
+Connect a client device to the specified WiFi SSID.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+| `ssid` | Specified a given ssid name.
+| `password` | To connect with the WiFi network, It has to be provided to connect with secured networks. And should not be provided for open networks.
+| `hidden` | Set to True if the SSID is hidden. Defaults to False.
+|===
+
+*Raises:* Exception when the device interface is wrong or ssid can't be found.
+
+.Example
+[source,python]
+----
+z.connect_client_to_ssid('controller_wlan_client_1', 'Openwrt')
+z.connect_client_to_ssid('controller_wlan_client_1', 'Openwrt', '12345678')
+z.connect_client_to_ssid('controller_wlan_client_1', 'Openwrt', hidden=True)
+z.connect_client_to_ssid('controller_wlan_client_1', 'Openwrt', '12345678', hidden=True)
+----
+
+[[client-get_client_connected_ssid]]
+=== get_client_connected_ssid
+
+*Robot keyword:* `Get Client Connected Ssid`
+
+[source,python]
+----
+z.get_client_connected_ssid(device: str) -> str
+----
+
+Retrieve the SSID to which the client device connected currently.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The SSID of the connected WiFi network.
+
+.Example
+[source,python]
+----
+ret = z.get_client_connected_ssid('controller_wlan_client_1')
+ret = z.get_client_connected_ssid('extender1_wlan_client_1')
+----
+
+[[client-get_client_channel]]
+=== get_client_channel
+
+*Robot keyword:* `Get Client Channel`
+
+[source,python]
+----
+z.get_client_channel(device: str) -> int
+----
+
+Retrieve the channel of the currently connected WiFi network on the specified device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The channel used by the currently connected Wi-Fi network.
+
+.Example
+[source,python]
+----
+ret = z.get_client_channel('controller_wlan_client_1')
+ret = z.get_client_channel('extender1_wlan_client_1')
+----
+
+[[client-remove_client_connection]]
+=== remove_client_connection
+
+*Robot keyword:* `Remove Client Connection`
+
+[source,python]
+----
+z.remove_client_connection(device: str, connection_name: str)
+----
+
+Remove the connection based on name assigned to the connection.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+| `connection_name` | The name assigned to the specific connection: Ex: For wifi interface, We should consider ssid as connection name.
+|===
+
+.Example
+[source,python]
+----
+z.remove_client_connection('controller_wlan_client_1', 'OpenWrt')
+----
+
+[[client-remove_all_wifi_connections]]
+=== remove_all_wifi_connections
+
+*Robot keyword:* `Remove All Wifi Connections`
+
+[source,python]
+----
+z.remove_all_wifi_connections(device: str)
+----
+
+Remove all wifi connections based on device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+z.remove_all_wifi_connections('controller_wlan_client_1')
+z.remove_all_wifi_connections('extender1_wlan_client_1')
+----
+
+[[client-get_client_bandwidth]]
+=== get_client_bandwidth
+
+*Robot keyword:* `Get Client Bandwidth`
+
+[source,python]
+----
+z.get_client_bandwidth(device: str) -> str
+----
+
+Retrieve the bandwidth of the currently connected WiFi network on the specified device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The bandwidth used by the currently connected Wi-Fi network.
+
+.Example
+[source,python]
+----
+ret = z.get_client_bandwidth('controller_wlan_client_1')
+ret = z.get_client_bandwidth('extender1_wlan_client_1')
+----
+
+[[client-get_client_encryption]]
+=== get_client_encryption
+
+*Robot keyword:* `Get Client Encryption`
+
+[source,python]
+----
+z.get_client_encryption(device: str) -> str
+----
+
+Retrieve the encryption of the currently connected WiFi network on the specified device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The encryption type used by the currently connected Wi-Fi network.
+
+.Example
+[source,python]
+----
+ret = z.get_client_encryption('controller_wlan_client_1')
+ret = z.get_client_encryption('extender1_wlan_client_1')
+----
+
+[[client-get_client_frequency]]
+=== get_client_frequency
+
+*Robot keyword:* `Get Client Frequency`
+
+[source,python]
+----
+z.get_client_frequency(device: str) -> int
+----
+
+Retrieve the frequency of the currently connected WiFi network on the specified device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The frequency used by the currently connected Wi-Fi network.
+
+.Example
+[source,python]
+----
+ret = z.get_client_frequency('controller_wlan_client_1')
+ret = z.get_client_frequency('extender1_wlan_client_1')
+----
+
+[[client-get_client_rssi]]
+=== get_client_rssi
+
+*Robot keyword:* `Get Client Rssi`
+
+[source,python]
+----
+z.get_client_rssi(device: str) -> str
+----
+
+Retrieve the RSSI value of the currently connected WiFi network on the specified device
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The RSSI value used by the currently connected Wi-Fi network.
+
+.Example
+[source,python]
+----
+ret = z.get_client_rssi('controller_wlan_client_1')
+ret = z.get_client_rssi('extender1_wlan_client_1')
+----
+
+[[client-disconnect_wifi_client]]
+=== disconnect_wifi_client
+
+*Robot keyword:* `Disconnect Wifi Client`
+
+[source,python]
+----
+z.disconnect_wifi_client(device: str)
+----
+
+Disconnect the wifi client from the currently connected wireless network.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the client as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+z.disconnect_wifi_client('controller_wlan_client_1')
+z.disconnect_wifi_client('extender1_wlan_client_1')
+----
+
+<<<
+
+[[ping]]
+== Ping
+
+*Module:* `zaero.map.ping`
+
+This library provides keywords to handle basic network reachability functions for various clients across different platforms, including Windows and Linux.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<ping-ping_ipv4,ping_ipv4>> | Ping from specified device to destination ipv4 address.
+| <<ping-ping_ipv6,ping_ipv6>> | Ping from specified device to destination ipv6 address.
+|===
+
+[[ping-ping_ipv4]]
+=== ping_ipv4
+
+*Robot keyword:* `Ping Ipv4`
+
+[source,python]
+----
+z.ping_ipv4(device: str, dst_ip: str, count: int) -> str
+----
+
+Ping from specified device to destination ipv4 address.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name of the client or DUT as defined in the config file.
+| `dst_ip` | The destination IPv4 address to be pinged.
+| `count` | The number of ICMPv4 packets to send.
+|===
+
+*Returns:* Packet loss as a percentage string. Example: 0.
+
+.Example
+[source,python]
+----
+ret = z.ping_ipv4('controller', 'google.com', 4)
+ret = z.ping_ipv4('controller_lan_client_1', '192.168.1.1', 4)
+ret = z.ping_ipv4('controller_wlan_client_1', '192.168.1.1', 4)
+----
+
+[[ping-ping_ipv6]]
+=== ping_ipv6
+
+*Robot keyword:* `Ping Ipv6`
+
+[source,python]
+----
+z.ping_ipv6(device: str, dst_ip: str, count: int) -> str
+----
+
+Ping from specified device to destination ipv6 address.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name of the client or DUT as defined in the config file.
+| `dst_ip` | The destination IPv6 address to be pinged.
+| `count` | The number of ICMPv6 packets to send.
+|===
+
+*Returns:* Packet loss as a percentage string. Example: 0.
+
+.Example
+[source,python]
+----
+ret = z.ping_ipv6('controller', 'google.com', 4)
+ret = z.ping_ipv6('controller_lan_client_1', '2001:4860:4860::8888', 4)
+ret = z.ping_ipv6('controller_wlan_client_1', '2001:4860:4860::8888', 4)
+----
+
+<<<
+
+[[operatingsystem]]
+== OperatingSystem
+
+*Module:* `zaero.map.operating_system`
+
+Library providing operating system keywords, dispatched to the platform library of each device.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<operatingsystem-get_os_version,get_os_version>> | Get the OpenWrt version string from the device by reading /etc/openwrt_version.
+| <<operatingsystem-get_os_release,get_os_release>> | Get the OS release information from the device by reading /etc/os-release.
+| <<operatingsystem-get_kernel_version,get_kernel_version>> | Get the kernel version information from the device via uname -a.
+|===
+
+[[operatingsystem-get_os_version]]
+=== get_os_version
+
+*Robot keyword:* `Get OS Version`
+
+[source,python]
+----
+z.get_os_version(device: str) -> str
+----
+
+Get the OpenWrt version string from the device by reading /etc/openwrt_version.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The OpenWrt version string (e.g., 21.02.3)
+
+.Example
+[source,python]
+----
+ret = z.get_os_version('controller')
+----
+
+[[operatingsystem-get_os_release]]
+=== get_os_release
+
+*Robot keyword:* `Get OS Release`
+
+[source,python]
+----
+z.get_os_release(device: str)
+----
+
+Get the OS release information from the device by reading /etc/os-release.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The contents of /etc/os-release as a string
+
+.Example
+[source,python]
+----
+ret = z.get_os_release('controller')
+----
+
+[[operatingsystem-get_kernel_version]]
+=== get_kernel_version
+
+*Robot keyword:* `Get Kernel Version`
+
+[source,python]
+----
+z.get_kernel_version(device: str)
+----
+
+Get the kernel version information from the device via uname -a.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The full uname output string including kernel version
+
+.Example
+[source,python]
+----
+ret = z.get_kernel_version('controller')
+----
+
+<<<
+
+[[interface]]
+== Interface
+
+*Module:* `zaero.map.interface`
+
+Library providing AP side interface, SSID, VAP and bridge/WAN configuration keywords, dispatched to the platform library of each device.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<interface-set_interface_from_database,set_interface_from_database>> | Set the name for an interface, which will be derived from the given radio index
+| <<interface-get_interface,get_interface>> | Get the name for an interface, which will be derived from the given radio index
+| <<interface-check_interface,check_interface>> | Check the name for an interface, which will be derived from the given radio index.
+| <<interface-set_ssid,set_ssid>> | Set the given Ssid for an interface, which will be derived from the given radio index.
+| <<interface-get_ssid,get_ssid>> | Get the currently configured ssid of an interface, which will be derived from the given radio index.
+| <<interface-check_ssid,check_ssid>> | Check the currently configured ssid of an interface, which will be derived from the given radio index.
+| <<interface-set_encryption,set_encryption>> | Set the encryption for an interface, which will be derived from the given radio index.
+| <<interface-get_encryption,get_encryption>> | Get the currently configured encryption of an interface, which will be derived from the given radio index.
+| <<interface-set_password,set_password>> | Set the password for an interface, which will be derived from the given radio index.
+| <<interface-get_password,get_password>> | Get the currently configured password of an interface, which will be derived from the given radio index.
+| <<interface-set_sae_parameters,set_sae_parameters>> | Set SAE (WPA3) encryption parameters on the specified interface, including sae, sae_password, sae_pwe, sae_groups, and en_6g_sec_comp.
+| <<interface-check_brctl_show,check_brctl_show>> | Executes the 'brctl show' command on the specified device to validate the current bridge configuration.
+| <<interface-get_dut_bridge_ipv4,get_dut_bridge_ipv4>> | Get IPV4 address of the bridge interface on the given DUT device.
+| <<interface-get_dut_wan_ipv4,get_dut_wan_ipv4>> | Get IPV4 address of the WAN interface on the given DUT device.
+| <<interface-set_wifi_iface_device,set_wifi_iface_device>> | Set the wifi-iface device (e.g., wifi0, wifi1) for the given radio index.
+| <<interface-get_wifi_iface_device,get_wifi_iface_device>> | Return the wifi-iface device (wifi0, wifi1, etc.) for the given radio index.
+| <<interface-set_wifi_iface_network,set_wifi_iface_network>> | Set the network for the specified wifi interface (e.g., uci set wireless.@wifi-iface[1].network='lan'). get_wifi_iface_network_keywor Robot Framework keyword to get the network assigned to a wifi d interface.
+| <<interface-set_wifi_iface_mode,set_wifi_iface_mode>> | Set the operating mode for the specified wifi interface (e.g., uci set wireless.@wifi-iface[1].mode='ap').
+| <<interface-get_wifi_iface_mode_keyword,get_wifi_iface_mode_keyword>> | Robot Framework keyword to get the mode assigned to a wifi interface.
+| <<interface-check_mode,check_mode>> | Verify that the wifi interface is operating in the expected mode by reading the live mode from the device via iw.
+| <<interface-set_wifi_iface_isolate,set_wifi_iface_isolate>> | Enable or disable client isolation on the specified wifi interface.
+| <<interface-get_wifi_iface_isolate,get_wifi_iface_isolate>> | Retrieve the client isolation setting of the specified wifi interface.
+| <<interface-add_wifi_interface,add_wifi_interface>> | Add a new wifi-iface section on the device and update the local interface index list in the database.
+| <<interface-delete_wifi_interface,delete_wifi_interface>> | Delete a wifi-iface section identified by its VAP name from the device.
+| <<interface-set_vap_device,set_vap_device>> | Set the radio device (e.g., wifi0, wifi1) for the specified wifi interface.
+| <<interface-get_vap_device,get_vap_device>> | Retrieve the radio device (e.g., wifi0, wifi1) assigned to the specified wifi interface.
+| <<interface-set_vap_name,set_vap_name>> | Set the name identifier for the specified wifi interface.
+| <<interface-get_vap_name,get_vap_name>> | Retrieve the name identifier of the specified wifi interface.
+| <<interface-check_vap_mode,check_vap_mode>> | Verify that the VAP identified by its SSID is operating in the expected mode.
+| <<interface-check_vap_ssid,check_vap_ssid>> | Verify that the VAP identified by its SSID is broadcasting the expected SSID.
+| <<interface-set_interface_state,set_interface_state>> | Enable or disable the specified wifi interface via UCI.
+| <<interface-get_interface_state,get_interface_state>> | Retrieve the enabled/disabled state of the specified wifi interface.
+| <<interface-reboot_device,reboot_device>> | Reboot the specified device.
+| <<interface-wifi_reset,wifi_reset>> | Reset the WiFi configuration of the specified device.
+|===
+
+[[interface-set_interface_from_database]]
+=== set_interface_from_database
+
+*Robot keyword:* `Set Interface From Database`
+
+[source,python]
+----
+iface.set_interface_from_database(device: str, index: str)
+----
+
+Set the name for an interface, which will be derived from the given radio index
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+iface.set_interface_from_database('controller', '2g_radio_index')
+iface.set_interface_from_database('controller', '5g_radio_index')
+iface.set_interface_from_database('controller', '6g_radio_index')
+----
+
+[[interface-get_interface]]
+=== get_interface
+
+*Robot keyword:* `Get Interface`
+
+[source,python]
+----
+iface.get_interface(device: str, index: str) -> str
+----
+
+Get the name for an interface, which will be derived from the given radio index
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The currently configured name of an interface, which has to be validated for an interface
+
+.Example
+[source,python]
+----
+ret = iface.get_interface('controller', '2g_radio_index')
+ret = iface.get_interface('controller', '5g_radio_index')
+ret = iface.get_interface('controller', '6g_radio_index')
+----
+
+[[interface-check_interface]]
+=== check_interface
+
+*Robot keyword:* `Check Interface`
+
+[source,python]
+----
+iface.check_interface(device: str, index: str)
+----
+
+Check the name for an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+*Raises:* Exception when the actual wifi-ifname from database is not matched with the configured ifname
+
+.Example
+[source,python]
+----
+iface.check_interface('controller', '2g_radio_index')
+iface.check_interface('controller', '5g_radio_index')
+iface.check_interface('controller', '6g_radio_index')
+----
+
+[[interface-set_ssid]]
+=== set_ssid
+
+*Robot keyword:* `Set Ssid`
+
+[source,python]
+----
+iface.set_ssid(device: str, index: str, ssid: str, method='gui')
+----
+
+Set the given Ssid for an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+| `ssid` | The name of the wireless network (SSID) to be broadcast which has to be set in the ap for the given interface.
+|===
+
+.Example
+[source,python]
+----
+iface.set_ssid('controller', '2g_radio_index', '2g_openwrt')
+iface.set_ssid('controller', '5g_radio_index', '5g_openwrt')
+iface.set_ssid('controller', '6g_radio_index', '6g_openwrt')
+----
+
+[[interface-get_ssid]]
+=== get_ssid
+
+*Robot keyword:* `Get Ssid`
+
+[source,python]
+----
+iface.get_ssid(device: str, index: str, method='gui') -> str
+----
+
+Get the currently configured ssid of an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The currently configured ssid on the device's wireless interface which has to be validated for an interface.
+
+.Example
+[source,python]
+----
+ret = iface.get_ssid('controller', '2g_radio_index')
+ret = iface.get_ssid('controller', '5g_radio_index')
+ret = iface.get_ssid('controller', '6g_radio_index')
+----
+
+[[interface-check_ssid]]
+=== check_ssid
+
+*Robot keyword:* `Check Ssid`
+
+[source,python]
+----
+iface.check_ssid(device: str, index: str, ssid: str, method='gui')
+----
+
+Check the currently configured ssid of an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+| `ssid` | Which has to be validated in the ap for the given interface.
+|===
+
+*Raises:* Exception when the expected ssid is not matched with the configured ssid
+
+.Example
+[source,python]
+----
+iface.check_ssid('controller', '2g_radio_index')
+iface.check_ssid('controller', '5g_radio_index')
+iface.check_ssid('controller', '6g_radio_index')
+----
+
+[[interface-set_encryption]]
+=== set_encryption
+
+*Robot keyword:* `Set Encryption`
+
+[source,python]
+----
+iface.set_encryption(device: str, index: str, encryption: str)
+----
+
+Set the encryption for an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+| `encryption` | The encryption method used to secure the wireless network which has to be set in the ap for the given interface
+|===
+
+.Example
+[source,python]
+----
+iface.set_encryption('controller', '2g_radio_index', 'psk')
+iface.set_encryption('controller', '5g_radio_index', 'psk2+ccmp')
+----
+
+[[interface-get_encryption]]
+=== get_encryption
+
+*Robot keyword:* `Get Encryption`
+
+[source,python]
+----
+iface.get_encryption(device: str, index: str) -> str
+----
+
+Get the currently configured encryption of an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The currently configured encryption method of an interface which has to be validated
+
+.Example
+[source,python]
+----
+ret = iface.get_encryption('controller', '2g_radio_index')
+ret = iface.get_encryption('controller', '5g_radio_index')
+----
+
+[[interface-set_password]]
+=== set_password
+
+*Robot keyword:* `Set Password`
+
+[source,python]
+----
+iface.set_password(device: str, index: str, password: str)
+----
+
+Set the password for an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+| `password` | The Wi-Fi password used to authenticate clients connecting to the network which has to be set in the ap for the given interface
+|===
+
+.Example
+[source,python]
+----
+iface.set_password('controller', '2g_radio_index', 'zilo@123')
+iface.set_password('controller', '5g_radio_index', 'zilo@123')
+----
+
+[[interface-get_password]]
+=== get_password
+
+*Robot keyword:* `Get Password`
+
+[source,python]
+----
+iface.get_password(device: str, index: str) -> str
+----
+
+Get the currently configured password of an interface, which will be derived from the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The currently configured password of an interface which has to be validated
+
+.Example
+[source,python]
+----
+ret = iface.get_password('controller', '2g_radio_index')
+ret = iface.get_password('controller', '5g_radio_index')
+----
+
+[[interface-set_sae_parameters]]
+=== set_sae_parameters
+
+*Robot keyword:* `Set Sae Parameters`
+
+[source,python]
+----
+iface.set_sae_parameters(device: str, index: str)
+----
+
+Set SAE (WPA3) encryption parameters on the specified interface, including sae, sae_password, sae_pwe, sae_groups, and en_6g_sec_comp.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+| `index` | The name that refers to the specific radio index as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+iface.set_sae_parameters('controller', '2g_radio_index')
+iface.set_sae_parameters('controller', '5g_radio_index')
+----
+
+[[interface-check_brctl_show]]
+=== check_brctl_show
+
+*Robot keyword:* `Check Brctl Show`
+
+[source,python]
+----
+iface.check_brctl_show(device: str)
+----
+
+Executes the 'brctl show' command on the specified device to validate the current bridge configuration.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name that refers to the ap as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+iface.check_brctl_show('controller')
+----
+
+[[interface-get_dut_bridge_ipv4]]
+=== get_dut_bridge_ipv4
+
+*Robot keyword:* `Get Dut Bridge Ipv4`
+
+[source,python]
+----
+iface.get_dut_bridge_ipv4(device: str) -> str
+----
+
+Get IPV4 address of the bridge interface on the given DUT device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The IPV4 address of the bridge interface
+
+.Example
+[source,python]
+----
+ret = iface.get_dut_bridge_ipv4('controller')
+----
+
+[[interface-get_dut_wan_ipv4]]
+=== get_dut_wan_ipv4
+
+*Robot keyword:* `Get Dut Wan Ipv4`
+
+[source,python]
+----
+iface.get_dut_wan_ipv4(device: str) -> str
+----
+
+Get IPV4 address of the WAN interface on the given DUT device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The IPV4 address of the WAN interface
+
+.Example
+[source,python]
+----
+ret = iface.get_dut_wan_ipv4('controller')
+----
+
+[[interface-set_wifi_iface_device]]
+=== set_wifi_iface_device
+
+*Robot keyword:* `Set Wifi Iface Device`
+
+[source,python]
+----
+iface.set_wifi_iface_device(device: str, index: str, if_device: str)
+----
+
+Set the wifi-iface device (e.g., wifi0, wifi1) for the given radio index.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The AP name from infra.yaml
+| `index` | The radio index (2g_radio_index, 5g_radio_index, etc.)
+| `if_device` | The wifi device to map (e.g., wifi0, wifi1)
+|===
+
+.Example
+[source,python]
+----
+iface.set_wifi_iface_device('controller', '2g_radio_index', 'wifi0')
+iface.set_wifi_iface_device('controller', '5g_radio_index', 'wifi1')
+----
+
+[[interface-get_wifi_iface_device]]
+=== get_wifi_iface_device
+
+*Robot keyword:* `Get Wifi Iface Device`
+
+[source,python]
+----
+iface.get_wifi_iface_device(device: str, index: str, expected_if_device: str = None)
+----
+
+Return the wifi-iface device (wifi0, wifi1, etc.) for the given radio index. If expected_if_device is provided, validate it; otherwise just return the value.
+
+[[interface-set_wifi_iface_network]]
+=== set_wifi_iface_network
+
+*Robot keyword:* `Set Wifi Iface Network`
+
+[source,python]
+----
+iface.set_wifi_iface_network(device: str, index: str, if_network: str)
+----
+
+Set the network for the specified wifi interface (e.g., uci set wireless.@wifi-iface[1].network='lan').
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `if_network` | The network name to assign (e.g., lan, wan)
+|===
+
+.Example
+[source,python]
+----
+iface.set_wifi_iface_network('controller', '2g_radio_index', 'lan')
+iface.set_wifi_iface_network('controller', '5g_radio_index', 'lan')
+----
+
+[[interface-get_wifi_iface_network_keyword]]
+=== get_wifi_iface_network_keyword
+
+*Robot keyword:* `Get Wifi Iface Network`
+
+[source,python]
+----
+iface.get_wifi_iface_network_keyword(device: str, index: str)
+----
+
+Robot Framework keyword to get the network assigned to a wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | Device name from the database
+| `index` | Radio index key (e.g., 2g_radio_index, 5g_radio_index)
+|===
+
+*Returns:* Network name assigned to the interface.
+
+[[interface-set_wifi_iface_mode]]
+=== set_wifi_iface_mode
+
+*Robot keyword:* `Set Wifi Iface Mode`
+
+[source,python]
+----
+iface.set_wifi_iface_mode(device: str, index: str, if_mode: str)
+----
+
+Set the operating mode for the specified wifi interface (e.g., uci set wireless.@wifi-iface[1].mode='ap').
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `if_mode` | The mode to set (e.g., ap, sta, monitor)
+|===
+
+.Example
+[source,python]
+----
+iface.set_wifi_iface_mode('controller', '2g_radio_index', 'controller')
+iface.set_wifi_iface_mode('controller', '5g_radio_index', 'sta')
+----
+
+[[interface-get_wifi_iface_mode_keyword]]
+=== get_wifi_iface_mode_keyword
+
+*Robot keyword:* `Get Wifi Iface Mode`
+
+[source,python]
+----
+iface.get_wifi_iface_mode_keyword(device: str, index: str)
+----
+
+Robot Framework keyword to get the mode assigned to a wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | Device name from the database
+| `index` | Radio index key (e.g., 2g_radio_index, 5g_radio_index)
+|===
+
+*Returns:* Mode of the interface (e.g., ap, sta).
+
+[[interface-check_mode]]
+=== check_mode
+
+*Robot keyword:* `Check Mode`
+
+[source,python]
+----
+iface.check_mode(device: str, index: str, mode: str)
+----
+
+Verify that the wifi interface is operating in the expected mode by reading the live mode from the device via iw.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `mode` | The expected mode (e.g., AP, managed, monitor)
+|===
+
+*Raises:* `RuntimeError` if the actual mode does not match
+
+.Example
+[source,python]
+----
+iface.check_mode('controller', '2g_radio_index', 'AP')
+iface.check_mode('controller', '5g_radio_index', 'AP')
+----
+
+[[interface-set_wifi_iface_isolate]]
+=== set_wifi_iface_isolate
+
+*Robot keyword:* `Set Isolate`
+
+[source,python]
+----
+iface.set_wifi_iface_isolate(device: str, index: str, isolate: int)
+----
+
+Enable or disable client isolation on the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `isolate` | 1 to enable client isolation, 0 to disable
+|===
+
+.Example
+[source,python]
+----
+iface.set_wifi_iface_isolate('controller', '2g_radio_index', 1)
+iface.set_wifi_iface_isolate('controller', '5g_radio_index', 0)
+----
+
+[[interface-get_wifi_iface_isolate]]
+=== get_wifi_iface_isolate
+
+*Robot keyword:* `Get Isolate`
+
+[source,python]
+----
+iface.get_wifi_iface_isolate(device: str, index: str)
+----
+
+Retrieve the client isolation setting of the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+|===
+
+*Returns:* '1' if client isolation is enabled, '0' if disabled
+
+.Example
+[source,python]
+----
+ret = iface.get_wifi_iface_isolate('controller', '2g_radio_index')
+ret = iface.get_wifi_iface_isolate('controller', '5g_radio_index')
+----
+
+[[interface-add_wifi_interface]]
+=== add_wifi_interface
+
+*Robot keyword:* `Add Wifi Interface`
+
+[source,python]
+----
+iface.add_wifi_interface(device: str)
+----
+
+Add a new wifi-iface section on the device and update the local interface index list in the database.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+iface.add_wifi_interface('controller')
+----
+
+[[interface-delete_wifi_interface]]
+=== delete_wifi_interface
+
+*Robot keyword:* `Delete Wifi Interface`
+
+[source,python]
+----
+iface.delete_wifi_interface(device: str, vap_name: str)
+----
+
+Delete a wifi-iface section identified by its VAP name from the device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `vap_name` | The name assigned to the VAP (used to locate the interface)
+|===
+
+.Example
+[source,python]
+----
+iface.delete_wifi_interface('controller', 'vap0')
+iface.delete_wifi_interface('controller', 'vap1')
+----
+
+[[interface-set_vap_device]]
+=== set_vap_device
+
+*Robot keyword:* `Set Vap Device`
+
+[source,python]
+----
+iface.set_vap_device(device: str, index: str, radio: str)
+----
+
+Set the radio device (e.g., wifi0, wifi1) for the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `radio` | The radio device name to assign (e.g., wifi0, wifi1)
+|===
+
+.Example
+[source,python]
+----
+iface.set_vap_device('controller', '2g_radio_index', 'wifi0')
+iface.set_vap_device('controller', '5g_radio_index', 'wifi1')
+----
+
+[[interface-get_vap_device]]
+=== get_vap_device
+
+*Robot keyword:* `Get Vap Device`
+
+[source,python]
+----
+iface.get_vap_device(device: str, index: str)
+----
+
+Retrieve the radio device (e.g., wifi0, wifi1) assigned to the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+|===
+
+*Returns:* The radio device name assigned to the wifi interface
+
+.Example
+[source,python]
+----
+ret = iface.get_vap_device('controller', '2g_radio_index')
+ret = iface.get_vap_device('controller', '5g_radio_index')
+----
+
+[[interface-set_vap_name]]
+=== set_vap_name
+
+*Robot keyword:* `Set Vap Name`
+
+[source,python]
+----
+iface.set_vap_name(device: str, index: str, name: str)
+----
+
+Set the name identifier for the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `name` | The VAP name to assign to the interface
+|===
+
+.Example
+[source,python]
+----
+iface.set_vap_name('controller', '2g_radio_index', 'vap0')
+iface.set_vap_name('controller', '5g_radio_index', 'vap1')
+----
+
+[[interface-get_vap_name]]
+=== get_vap_name
+
+*Robot keyword:* `Get Vap name`
+
+[source,python]
+----
+iface.get_vap_name(device: str, index: str)
+----
+
+Retrieve the name identifier of the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+|===
+
+*Returns:* The VAP name assigned to the interface
+
+.Example
+[source,python]
+----
+ret = iface.get_vap_name('controller', '2g_radio_index')
+ret = iface.get_vap_name('controller', '5g_radio_index')
+----
+
+[[interface-check_vap_mode]]
+=== check_vap_mode
+
+*Robot keyword:* `check Vap Mode`
+
+[source,python]
+----
+iface.check_vap_mode(device: str, vap_index: str, mode: str)
+----
+
+Verify that the VAP identified by its SSID is operating in the expected mode.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `vap_index` | The SSID of the VAP to look up
+| `mode` | The expected mode (e.g., AP, managed)
+|===
+
+*Returns:* True if the mode matches, False otherwise
+
+.Example
+[source,python]
+----
+ret = iface.check_vap_mode('controller', 'Openwrt', 'AP')
+----
+
+[[interface-check_vap_ssid]]
+=== check_vap_ssid
+
+*Robot keyword:* `Check Vap Ssid`
+
+[source,python]
+----
+iface.check_vap_ssid(device: str, vap_index: str, vap_ssid: str)
+----
+
+Verify that the VAP identified by its SSID is broadcasting the expected SSID.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `vap_index` | The SSID used to locate the VAP interface
+| `vap_ssid` | The expected SSID to verify
+|===
+
+*Returns:* The actual SSID read from the interface
+
+.Example
+[source,python]
+----
+ret = iface.check_vap_ssid('controller', 'Openwrt', 'Openwrt')
+----
+
+[[interface-set_interface_state]]
+=== set_interface_state
+
+*Robot keyword:* `Set Interface State`
+
+[source,python]
+----
+iface.set_interface_state(device: str, index: str, state: int)
+----
+
+Enable or disable the specified wifi interface via UCI.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+| `state` | The desired state: True to enable, False to disable
+|===
+
+.Example
+[source,python]
+----
+iface.set_interface_state('controller', '2g_radio_index', True)
+iface.set_interface_state('controller', '5g_radio_index', False)
+----
+
+[[interface-get_interface_state]]
+=== get_interface_state
+
+*Robot keyword:* `Get Interface State`
+
+[source,python]
+----
+iface.get_interface_state(device: str, index: str) -> bool
+----
+
+Retrieve the enabled/disabled state of the specified wifi interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the ap as mentioned in the infra.yaml config file
+| `index` | The radio index key (e.g., 2g_radio_index, 5g_radio_index)
+|===
+
+*Returns:* 1 if the interface is enabled, 0 if disabled
+
+.Example
+[source,python]
+----
+ret = iface.get_interface_state('controller', '2g_radio_index')
+ret = iface.get_interface_state('controller', '5g_radio_index')
+----
+
+[[interface-reboot_device]]
+=== reboot_device
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+iface.reboot_device(device: str, method='gui')
+----
+
+Reboot the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `method` | The way to reboot the device, e.g. gui (default: gui)
+|===
+
+[[interface-wifi_reset]]
+=== wifi_reset
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+iface.wifi_reset(device: str, method='gui')
+----
+
+Reset the WiFi configuration of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `method` | The way to reset the WiFi, e.g. gui (default: gui)
+|===
+
+<<<
+
+[[packetsniffer]]
+== PacketSniffer
+
+*Module:* `zaero.map.packet_sniffer`
+
+PacketSniffer is a Robot Framework test library designed for wireless sniffing automation. Provides monitor mode control, remote sniffing, and .pcap file fetching.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<packetsniffer-get_interface,get_interface>> | Get the wireless interface name of the sniffer.
+| <<packetsniffer-check_monitor_mode,check_monitor_mode>> | Get the current mode of the wireless interface.
+| <<packetsniffer-enable_monitor_mode,enable_monitor_mode>> | Set the wireless interface to monitor mode.
+| <<packetsniffer-disable_monitor_mode,disable_monitor_mode>> | Take the wireless interface out of monitor mode.
+| <<packetsniffer-lock_monitor_channel,lock_monitor_channel>> | Set the monitor interface to the given channel and bandwidth and verify it.
+| <<packetsniffer-set_sniffer_log_location,set_sniffer_log_location>> | Set the directory, relative to the home directory of the sniffer, where the sniffed files are stored, and create it.
+| <<packetsniffer-set_sniffer_log_file,set_sniffer_log_file>> | Set the base file name for the next sniffing session.
+| <<packetsniffer-start_frame_sniffing,start_frame_sniffing>> | Start a tcpdump capture in the background on the sniffer.
+| <<packetsniffer-stop_frame_Sniffing,stop_frame_Sniffing>> | Stop the running tcpdump capture on the sniffer.
+| <<packetsniffer-download_sniffed_pcap,download_sniffed_pcap>> | Copy a sniffed file from the sniffer to the local machine.
+| <<packetsniffer-list_sniffed_pcap,list_sniffed_pcap>> | List the .pcapng files in the log location of the sniffer.
+| <<packetsniffer-check_monitor_channel,check_monitor_channel>> | Get the current channel of the monitor interface.
+| <<packetsniffer-check_monitor_bandwidth,check_monitor_bandwidth>> | Get the current channel width of the monitor interface.
+| <<packetsniffer-delete_sniffed_pcap,delete_sniffed_pcap>> | Delete a sniffed file from the log location of the sniffer.
+|===
+
+[[packetsniffer-get_interface]]
+=== get_interface
+
+*Robot keyword:* `Get Interface`
+
+[source,python]
+----
+z.get_interface(device: str) -> str
+----
+
+Get the wireless interface name of the sniffer.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The wireless interface name
+
+.Example
+[source,python]
+----
+iface = z.get_interface('controller')
+----
+
+[[packetsniffer-check_monitor_mode]]
+=== check_monitor_mode
+
+*Robot keyword:* `Check Monitor Mode`
+
+[source,python]
+----
+z.check_monitor_mode(device: str, interface: str)
+----
+
+Get the current mode of the wireless interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `interface` | The wireless interface to check
+|===
+
+*Returns:* The interface type, e.g. monitor or managed
+
+.Example
+[source,python]
+----
+mode = z.check_monitor_mode('controller', 'wlan0mon')
+----
+
+[[packetsniffer-enable_monitor_mode]]
+=== enable_monitor_mode
+
+*Robot keyword:* `Enable Monitor Mode`
+
+[source,python]
+----
+z.enable_monitor_mode(device: str)
+----
+
+Set the wireless interface to monitor mode.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+z.enable_monitor_mode('controller')
+----
+
+[[packetsniffer-disable_monitor_mode]]
+=== disable_monitor_mode
+
+*Robot keyword:* `Disable Monitor Mode`
+
+[source,python]
+----
+z.disable_monitor_mode(device: str)
+----
+
+Take the wireless interface out of monitor mode.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+z.disable_monitor_mode('controller')
+----
+
+[[packetsniffer-lock_monitor_channel]]
+=== lock_monitor_channel
+
+*Robot keyword:* `Lock Monitor Channel`
+
+[source,python]
+----
+z.lock_monitor_channel(device: str, channel: int, bandwidth: str) -> bool
+----
+
+Set the monitor interface to the given channel and bandwidth and verify it.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `channel` | The channel number to sniff on
+| `bandwidth` | The channel width as accepted by `iw`, e.g. HT20, 80MHz
+|===
+
+*Returns:* None. The signature says bool and the underlying sniffer returns True, but this method does not pass the value on; a failure raises an exception instead.
+
+*Raises:* `RuntimeError` if the channel or bandwidth could not be set
+
+.Example
+[source,python]
+----
+z.lock_monitor_channel('controller', 36, '80MHz')
+----
+
+[[packetsniffer-set_sniffer_log_location]]
+=== set_sniffer_log_location
+
+*Robot keyword:* `Set Sniffer Log Location`
+
+[source,python]
+----
+z.set_sniffer_log_location(device: str, path: str) -> bool
+----
+
+Set the directory, relative to the home directory of the sniffer, where the sniffed files are stored, and create it.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `path` | The directory relative to the home directory
+|===
+
+*Returns:* None. The signature says bool and the underlying sniffer returns True, but this method does not pass the value on; a failure raises an exception instead.
+
+*Raises:* `RuntimeError` if the directory could not be created
+
+.Example
+[source,python]
+----
+z.set_sniffer_log_location('controller', 'sniff_logs')
+----
+
+[[packetsniffer-set_sniffer_log_file]]
+=== set_sniffer_log_file
+
+*Robot keyword:* `Set Sniffer Log File`
+
+[source,python]
+----
+z.set_sniffer_log_file(device: str, filename: str) -> bool
+----
+
+Set the base file name for the next sniffing session.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `filename` | The file name without the .pcapng extension
+|===
+
+*Returns:* None. The signature says bool and the underlying sniffer returns True, but this method does not pass the value on; a failure raises an exception instead.
+
+*Raises:* `RuntimeError` if the file name is empty or the log directory could not be created
+
+.Example
+[source,python]
+----
+z.set_sniffer_log_file('controller', 'onboarding')
+----
+
+[[packetsniffer-start_frame_sniffing]]
+=== start_frame_sniffing
+
+*Robot keyword:* `Start Frame Sniffing`
+
+[source,python]
+----
+z.start_frame_sniffing(device: str, interface: str = None, filter_expr: str = None,
+        timeout: int = None) -> bool
+----
+
+Start a tcpdump capture in the background on the sniffer.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `interface` | The interface to sniff on (default: the wireless interface)
+| `filter_expr` | The tcpdump filter expression (default: no filter)
+| `timeout` | If given, rotate the capture file every `timeout` seconds
+|===
+
+*Returns:* True if the sniffing is started
+
+.Example
+[source,python]
+----
+z.start_frame_sniffing('controller')
+z.start_frame_sniffing('controller', 'wlan0mon', 'type mgt')
+----
+
+[[packetsniffer-stop_frame_Sniffing]]
+=== stop_frame_Sniffing
+
+*Robot keyword:* `Stop Frame Sniffing`
+
+[source,python]
+----
+z.stop_frame_Sniffing(device: str) -> bool
+----
+
+Stop the running tcpdump capture on the sniffer.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+|===
+
+*Returns:* None. The signature says bool and the underlying sniffer returns True, but this method does not pass the value on; a failure raises an exception instead.
+
+.Example
+[source,python]
+----
+z.stop_frame_Sniffing('controller')
+----
+
+[[packetsniffer-download_sniffed_pcap]]
+=== download_sniffed_pcap
+
+*Robot keyword:* `Download Sniffed Pcap`
+
+[source,python]
+----
+z.download_sniffed_pcap(device: str, remote_path: str = None, local_path: str = None) -> str
+----
+
+Copy a sniffed file from the sniffer to the local machine.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `remote_path` | The file name in the log location (default: the file of the last sniffing session)
+| `local_path` | The local file or directory (default: home directory)
+|===
+
+*Returns:* The local path of the copied file
+
+.Example
+[source,python]
+----
+file = z.download_sniffed_pcap('controller')
+file = z.download_sniffed_pcap('controller', 'onboarding.pcapng', '/tmp')
+----
+
+[[packetsniffer-list_sniffed_pcap]]
+=== list_sniffed_pcap
+
+*Robot keyword:* `List Sniffed Pcap`
+
+[source,python]
+----
+z.list_sniffed_pcap(device: str)
+----
+
+List the .pcapng files in the log location of the sniffer.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The list of file names
+
+.Example
+[source,python]
+----
+files = z.list_sniffed_pcap('controller')
+----
+
+[[packetsniffer-check_monitor_channel]]
+=== check_monitor_channel
+
+*Robot keyword:* `Check Monitor Channel`
+
+[source,python]
+----
+z.check_monitor_channel(device: str, interface: str) -> str
+----
+
+Get the current channel of the monitor interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `interface` | The monitor interface
+|===
+
+*Returns:* The channel number
+
+.Example
+[source,python]
+----
+channel = z.check_monitor_channel('controller', 'wlan0mon')
+----
+
+[[packetsniffer-check_monitor_bandwidth]]
+=== check_monitor_bandwidth
+
+*Robot keyword:* `Check Monitor Bandwidth`
+
+[source,python]
+----
+z.check_monitor_bandwidth(device: str, interface: str) -> str
+----
+
+Get the current channel width of the monitor interface.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `interface` | The monitor interface
+|===
+
+*Returns:* The channel width
+
+.Example
+[source,python]
+----
+width = z.check_monitor_bandwidth('controller', 'wlan0mon')
+----
+
+[[packetsniffer-delete_sniffed_pcap]]
+=== delete_sniffed_pcap
+
+*Robot keyword:* `Delete Sniffed Pcap`
+
+[source,python]
+----
+z.delete_sniffed_pcap(device: str, remote_path=None)
+----
+
+Delete a sniffed file from the log location of the sniffer.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the sniffer as mentioned in the infra.yaml config file
+| `remote_path` | The file name in the log location
+|===
+
+.Example
+[source,python]
+----
+z.delete_sniffed_pcap('controller', 'onboarding.pcapng')
+----
+
+<<<
+
+[[packetcapture]]
+== PacketCapture
+
+*Module:* `zaero.map.packet_capture`
+
+PacketCapture is a Robot Framework test library for capturing packets with tcpdump on remote devices. Provides starting and stopping the capture, and downloading and deleting the .pcap files.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<packetcapture-start_frame_capture,start_frame_capture>> | Start a tcpdump capture in the background on the specified device.
+| <<packetcapture-stop_frame_capture,stop_frame_capture>> | Stop all running tcpdump captures on the specified device.
+| <<packetcapture-download_captured_pcap,download_captured_pcap>> | Copy a capture file from the pcap_remote_dir of the device into its pcap_local_dir.
+| <<packetcapture-delete_captured_pcap,delete_captured_pcap>> | Delete a capture file from the pcap_remote_dir of the device.
+|===
+
+[[packetcapture-start_frame_capture]]
+=== start_frame_capture
+
+*Robot keyword:* `Start Frame Capture`
+
+[source,python]
+----
+z.start_frame_capture(device: str, interface: str = None, filter_expr: str = None,
+        filename: str = None, timeout: int = None) -> bool
+----
+
+Start a tcpdump capture in the background on the specified device. The file is written in the `pcap_remote_dir` of the device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `interface` | The interface to capture on
+| `filter_expr` | The tcpdump filter expression (default: no filter)
+| `filename` | The name of the capture file
+| `timeout` | If given, rotate the capture file every `timeout` seconds
+|===
+
+*Returns:* True if the capture is started
+
+.Example
+[source,python]
+----
+z.start_frame_capture('controller', 'br-lan', 'ether proto 0x893a', 'onboarding.pcap')
+----
+
+[[packetcapture-stop_frame_capture]]
+=== stop_frame_capture
+
+*Robot keyword:* `Stop Frame Capture`
+
+[source,python]
+----
+z.stop_frame_capture(device: str) -> bool
+----
+
+Stop all running tcpdump captures on the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+*Returns:* None. The signature says bool and the underlying capture library returns True, but this method does not pass the value on; a failure raises an exception instead.
+
+*Raises:* `RuntimeError` if tcpdump could not be stopped
+
+.Example
+[source,python]
+----
+z.stop_frame_capture('controller')
+----
+
+[[packetcapture-download_captured_pcap]]
+=== download_captured_pcap
+
+*Robot keyword:* `Download Captured Pcap`
+
+[source,python]
+----
+z.download_captured_pcap(device: str, filename: str = None) -> str
+----
+
+Copy a capture file from the `pcap_remote_dir` of the device into its `pcap_local_dir`.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `filename` | The name of the capture file
+|===
+
+*Returns:* The local path of the copied file
+
+.Example
+[source,python]
+----
+file = z.download_captured_pcap('controller', 'onboarding.pcap')
+----
+
+[[packetcapture-delete_captured_pcap]]
+=== delete_captured_pcap
+
+*Robot keyword:* `Delete Captured Pcap`
+
+[source,python]
+----
+z.delete_captured_pcap(device: str, filename=None)
+----
+
+Delete a capture file from the `pcap_remote_dir` of the device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `filename` | The name of the capture file
+|===
+
+.Example
+[source,python]
+----
+z.delete_captured_pcap('controller', 'onboarding.pcap')
+----
+
+<<<
+
+[[pducontrol]]
+== PduControl
+
+*Module:* `zaero.map.pdu`
+
+Library for switching the ports of a power distribution unit (PDU). Every call reads the `type` field of the PDU device from the testbed database and hands the call to the matching PDU implementation:
+
+* `type: 'zaero'` - the built-in ZUS-PDU controller (`zaero.utils.pdu_controller`). Commands are sent with `execute_command` over the connection of the PDU device.
+
+* any other value - an external PDU plugin. zaero imports the module `<type>.pdu` and uses the first class defined in it that has `pdu_on()` and `pdu_off()`. The object is created once per type and reused.
+
+There are no separate connect or disconnect methods: open the PDU with `connect_with_device()` and close it with `close_connection()`, like any other device. A zaero PDU entry in infra.yaml needs these fields:
+
+[source,yaml]
+----
+pdu:
+  device_present: True
+  type: 'zaero' # PDU implementation
+  connection: 'serial'
+  serial_port: '/dev/ttyUSB0'
+  serial_baudrate: 115200
+  prompt: '#'
+  controller: 2 # outlet numbers, read with read_from_database
+  extender1: 1
+----
+
+Keep the name of a zaero PDU device starting with `pdu`: the serial connection sends the PDU commands without a trailing newline only for devices whose name starts with `pdu`.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<pducontrol-pdu_on,pdu_on>> | Turn ON the given port of the PDU.
+| <<pducontrol-pdu_off,pdu_off>> | Turn OFF the given port of the PDU.
+| <<pducontrol-pdu_switch_all,pdu_switch_all>> | Turn ON all the ports of the PDU.
+| <<pducontrol-pdu_reset_all,pdu_reset_all>> | Turn OFF all the ports of the PDU.
+|===
+
+[[pducontrol-pdu_on]]
+=== pdu_on
+
+*Robot keyword:* `Pdu ON`
+
+[source,python]
+----
+z.pdu_on(device, port: int) -> None
+----
+
+Turn ON the given port of the PDU. For the zaero PDU this sends `S<port>`.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the PDU as mentioned in the infra.yaml config file
+| `port` | The port number, 1 to 8 for the zaero PDU
+|===
+
+*Returns:* The PDU object that handled the call (not the command output; the signature says None)
+
+*Raises:* `ValueError` if `type` is missing or empty for the device, `ImportError` if the PDU plugin cannot be loaded, `RuntimeError` if the zaero PDU command fails
+
+.Example
+[source,python]
+----
+z.connect_with_device('pdu')
+port = z.read_from_database('pdu', 'controller')
+z.pdu_on('pdu', port)
+----
+
+[[pducontrol-pdu_off]]
+=== pdu_off
+
+*Robot keyword:* `Pdu OFF`
+
+[source,python]
+----
+z.pdu_off(device, port: int) -> None
+----
+
+Turn OFF the given port of the PDU. For the zaero PDU this sends `C<port>`.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the PDU as mentioned in the infra.yaml config file
+| `port` | The port number, 1 to 8 for the zaero PDU
+|===
+
+*Returns:* The PDU object that handled the call (not the command output; the signature says None)
+
+*Raises:* `ValueError` if `type` is missing or empty for the device, `ImportError` if the PDU plugin cannot be loaded, `RuntimeError` if the zaero PDU command fails
+
+.Example
+[source,python]
+----
+z.pdu_off('pdu', 2)
+----
+
+[[pducontrol-pdu_switch_all]]
+=== pdu_switch_all
+
+*Robot keyword:* `Pdu Switch All`
+
+[source,python]
+----
+z.pdu_switch_all(device) -> None
+----
+
+Turn ON all the ports of the PDU. For the zaero PDU this sends `SA`.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the PDU as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The PDU object that handled the call (not the command output; the signature says None)
+
+*Raises:* `ValueError` if `type` is missing or empty for the device, `ImportError` if the PDU plugin cannot be loaded, `RuntimeError` if the zaero PDU command fails
+
+.Example
+[source,python]
+----
+z.pdu_switch_all('pdu')
+----
+
+[[pducontrol-pdu_reset_all]]
+=== pdu_reset_all
+
+*Robot keyword:* `Pdu Reset All`
+
+[source,python]
+----
+z.pdu_reset_all(device) -> None
+----
+
+Turn OFF all the ports of the PDU. For the zaero PDU this sends `CA`.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the PDU as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The PDU object that handled the call (not the command output; the signature says None)
+
+*Raises:* `ValueError` if `type` is missing or empty for the device, `ImportError` if the PDU plugin cannot be loaded, `RuntimeError` if the zaero PDU command fails
+
+.Example
+[source,python]
+----
+z.pdu_reset_all('pdu')
+z.close_connection('pdu')
+----
+
+<<<
+
+[[trafficgenerator]]
+== TrafficGenerator
+
+*Module:* `zaero.map.traffic_generator`
+
+Library for iperf3 traffic generation on testbed devices, over the connection of each device (SSH). Starts and stops iperf3 servers and clients, and copies and removes the iperf3 log files.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<trafficgenerator-start_iperf_server,start_iperf_server>> | Start an iperf3 server in the background on the specified device.
+| <<trafficgenerator-start_iperf_client,start_iperf_client>> | Run an iperf3 client against an iperf3 server and wait for it to finish.
+| <<trafficgenerator-stop_iperf_server,stop_iperf_server>> | Stop all iperf3 processes on the specified device.
+| <<trafficgenerator-get_iperf_log,get_iperf_log>> | Copy an iperf3 log file from the device to the local machine.
+| <<trafficgenerator-put_iperf_log,put_iperf_log>> | Copy a file from the local machine to the device.
+| <<trafficgenerator-remove_iperf_logs,remove_iperf_logs>> | Delete all the .log files in a directory on the device.
+| <<trafficgenerator-remove_iperf_log,remove_iperf_log>> | Delete one log file on the device.
+|===
+
+[[trafficgenerator-start_iperf_server]]
+=== start_iperf_server
+
+*Robot keyword:* `Start Iperf Server`
+
+[source,python]
+----
+z.start_iperf_server(device: str, bind_ip: str, log_name: str, port: int = 5201)
+----
+
+Start an iperf3 server in the background on the specified device (`iperf3 -s -B <bind_ip> -p <port> --logfile <log_name>`).
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `bind_ip` | The IP address of the device that the server listens on
+| `log_name` | The iperf3 log file on the device, typically named after the test case
+| `port` | The server port (default: 5201)
+|===
+
+*Raises:* An exception if the server could not be started
+
+.Example
+[source,python]
+----
+z.start_iperf_server('controller_lan_client_1', '10.0.0.22', 'TC001_server.log')
+z.start_iperf_server('controller_lan_client_1', '10.0.0.22', 'TC001_server.log', port=5222)
+----
+
+[[trafficgenerator-start_iperf_client]]
+=== start_iperf_client
+
+*Robot keyword:* `Start Iperf Client`
+
+[source,python]
+----
+z.start_iperf_client(device: str, server_ip: str, bind_ip: str, protocol: str, log_name: str,
+        port: int = 5201, time: int = None, bitrate: str = None, tos: str = None,
+        window_size: str = None, mode: str = None, parallel_streams: int = None)
+----
+
+Run an iperf3 client against an iperf3 server and wait for it to finish. The command timeout is `time` + 1 seconds.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `server_ip` | The IP address of the iperf3 server
+| `bind_ip` | The IP address of the device that the client sends from
+| `protocol` | `tcp` or `udp`
+| `log_name` | The iperf3 log file on the device
+| `port` | The server port (default: 5201)
+| `time` | The test duration in seconds. Always pass it: the command line includes `-t <time>` even when it is not given.
+| `bitrate` | The target bitrate, e.g. 100M; used for UDP only
+| `tos` | The IP type-of-service value (`-S`)
+| `window_size` | The TCP window size, e.g. 256K; used for TCP only
+| `mode` | `parallel`, `bidir` or `reverse` (default: a single upload stream)
+| `parallel_streams` | The number of streams; required when `mode` is `parallel`
+|===
+
+*Raises:* `ValueError` if `protocol` or `mode` is not valid, or `parallel` mode has no stream count of 1 or more, and an exception if iperf3 reports an error
+
+.Example
+[source,python]
+----
+wlan_ip = z.get_client_ipv4('controller_wlan_client_1')
+z.start_iperf_client('controller_wlan_client_1', '10.0.0.22', wlan_ip, 'tcp',
+    'TC001_client.log', time=30)
+z.start_iperf_client('controller_wlan_client_1', '10.0.0.22', wlan_ip, 'udp',
+    'TC002_client.log', time=30, bitrate='100M')
+z.start_iperf_client('controller_wlan_client_1', '10.0.0.22', wlan_ip, 'tcp',
+    'TC003_client.log', time=30, mode='parallel', parallel_streams=4)
+----
+
+[[trafficgenerator-stop_iperf_server]]
+=== stop_iperf_server
+
+*Robot keyword:* `Stop Iperf Server`
+
+[source,python]
+----
+z.stop_iperf_server(device: str)
+----
+
+Stop all iperf3 processes on the specified device (`killall iperf3`). Errors are not checked.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+.Example
+[source,python]
+----
+z.stop_iperf_server('controller_lan_client_1')
+----
+
+[[trafficgenerator-get_iperf_log]]
+=== get_iperf_log
+
+*Robot keyword:* `Get Iperf Log`
+
+[source,python]
+----
+z.get_iperf_log(device: str, remote_file: str, local_file: str)
+----
+
+Copy an iperf3 log file from the device to the local machine.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `remote_file` | The full path of the log file on the device
+| `local_file` | The local path where the file will be saved
+|===
+
+.Example
+[source,python]
+----
+z.get_iperf_log('controller_lan_client_1', '/root/TC001_server.log', '/tmp/TC001_server.log')
+----
+
+[[trafficgenerator-put_iperf_log]]
+=== put_iperf_log
+
+*Robot keyword:* `Put Iperf Log`
+
+[source,python]
+----
+z.put_iperf_log(device: str, local_file: str, remote_file: str)
+----
+
+Copy a file from the local machine to the device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `local_file` | The local path of the file
+| `remote_file` | The full path on the device where the file will be placed
+|===
+
+.Example
+[source,python]
+----
+z.put_iperf_log('controller_lan_client_1', '/tmp/TC001.log', '/tmp/TC001.log')
+----
+
+[[trafficgenerator-remove_iperf_logs]]
+=== remove_iperf_logs
+
+*Robot keyword:* `Remove Iperf Logs`
+
+[source,python]
+----
+z.remove_iperf_logs(device: str, dirpath: str)
+----
+
+Delete all the `.log` files in the given directory on the device (`rm <dirpath>/*.log`).
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `dirpath` | The directory on the device
+|===
+
+*Raises:* An exception if the command fails
+
+.Example
+[source,python]
+----
+z.remove_iperf_logs('controller_lan_client_1', '/tmp')
+----
+
+[[trafficgenerator-remove_iperf_log]]
+=== remove_iperf_log
+
+*Robot keyword:* `Remove Iperf Log`
+
+[source,python]
+----
+z.remove_iperf_log(device: str, filename: str)
+----
+
+Delete one log file on the device (`rm <filename>`).
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `filename` | The full path of the file on the device
+|===
+
+*Raises:* An exception if the command fails
+
+.Example
+[source,python]
+----
+z.remove_iperf_log('controller_lan_client_1', '/tmp/TC001_server.log')
+----
+
+<<<
+
+[[ui]]
+== Ui
+
+*Module:* `zaero.map.ui`
+
+Library providing web UI methods, dispatched to the `FeatureUi` class of the platform of each device.
+
+=== Method Summary
+
+[cols="35,65", options="header"]
+|===
+| Method | Description
+| <<ui-get_ui_platform_obj,get_ui_platform_obj>> | Get the UI library object of the platform of the specified device.
+| <<ui-ui_start_playwright,ui_start_playwright>> | Start the Playwright driver for the UI of the specified device.
+| <<ui-ui_stop_playwright,ui_stop_playwright>> | Stop the Playwright driver for the UI of the specified device.
+| <<ui-ui_open_browser,ui_open_browser>> | Open a browser for the UI of the specified device.
+| <<ui-ui_close_browser,ui_close_browser>> | Close the browser opened for the UI of the specified device.
+| <<ui-ui_open_context,ui_open_context>> | Open a browser context for the UI of the specified device.
+| <<ui-ui_close_context,ui_close_context>> | Close the browser context opened for the UI of the specified device.
+| <<ui-ui_open_page,ui_open_page>> | Open a page in the browser context of the specified device.
+| <<ui-ui_close_page,ui_close_page>> | Close the page opened for the UI of the specified device.
+| <<ui-ui_navigate_to_home_page,ui_navigate_to_home_page>> | Open the home page of the web UI of the specified device.
+| <<ui-ui_navigate_to_required_page,ui_navigate_to_required_page>> | Open the given page of the web UI of the specified device.
+| <<ui-ui_update_input_and_save,ui_update_input_and_save>> | Set the value of an input field in the web UI and save it.
+|===
+
+[[ui-get_ui_platform_obj]]
+=== get_ui_platform_obj
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.get_ui_platform_obj(device)
+----
+
+Get the UI library object of the platform of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+*Returns:* The `FeatureUi` object of the platform
+
+[[ui-ui_start_playwright]]
+=== ui_start_playwright
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_start_playwright(device)
+----
+
+Start the Playwright driver for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_stop_playwright]]
+=== ui_stop_playwright
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_stop_playwright(device)
+----
+
+Stop the Playwright driver for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_open_browser]]
+=== ui_open_browser
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_open_browser(device)
+----
+
+Open a browser for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_close_browser]]
+=== ui_close_browser
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_close_browser(device)
+----
+
+Close the browser opened for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_open_context]]
+=== ui_open_context
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_open_context(device)
+----
+
+Open a browser context for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_close_context]]
+=== ui_close_context
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_close_context(device)
+----
+
+Close the browser context opened for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_open_page]]
+=== ui_open_page
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_open_page(device)
+----
+
+Open a page in the browser context of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_close_page]]
+=== ui_close_page
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_close_page(device)
+----
+
+Close the page opened for the UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_navigate_to_home_page]]
+=== ui_navigate_to_home_page
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_navigate_to_home_page(device)
+----
+
+Open the home page of the web UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+|===
+
+[[ui-ui_navigate_to_required_page]]
+=== ui_navigate_to_required_page
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_navigate_to_required_page(device, page)
+----
+
+Open the given page of the web UI of the specified device.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `page` | The name of the page to open
+|===
+
+[[ui-ui_update_input_and_save]]
+=== ui_update_input_and_save
+
+*Robot keyword:* _None (Python only)_
+
+[source,python]
+----
+z.ui_update_input_and_save(device, profile, field, value)
+----
+
+Set the value of an input field in the web UI and save it.
+
+.Parameters
+[cols="25,75", options="header"]
+|===
+| Parameter | Description
+| `device` | The name given to the device as mentioned in the infra.yaml config file
+| `profile` | The profile or section that holds the field
+| `field` | The name of the input field
+| `value` | The value to set
+|===
