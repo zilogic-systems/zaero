@@ -198,8 +198,7 @@ platform or ZaP plugin, and the full API reference.
   - Adding a platform
   - Writing a keyword module
   - Using Zaero from a new test framework
-- [Keyword Reference](docs/reference/keywords.md)
-- [Python API Reference (PDF)](docs/zaero-python-api.pdf)
+- [Python API Reference ](docs/api_mannual/zaero-python-api-reference.adoc)
 - [ZaP Plugin Integration](docs/integration/zap_plugin_integration.md)
 
 ## License
