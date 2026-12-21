@@ -161,10 +161,10 @@ extender3_wlan_client_1:
 
 pdu:
     device_present: True             # Indicates whether the PDU device is available
-    type: 'zaero'		     # Type of PDU device (e.g., 'zaero', 'apc', etc.)
-    connection: 'serial'	     # Connection method used to communicate with the PDU
+    type: 'zaero'	                 # Type of PDU device (e.g., 'zaero', 'apc', etc.)
+    connection: 'serial'             # Connection method used to communicate with the PDU
     serial_port: '/dev/ttyUSB0'      # Serial port used to communicate with the PDU
-    serial_baudrate: 115200	     # Baud rate used for the serial connection
+    serial_baudrate: 115200          # Baud rate used for the serial connection
     prompt: 'OK'                     # Prompt to be checked once the device rebooted or after command executed
     controller: 2                    # PDU outlet number assigned to the controller
     extender1: 1                     # PDU outlet number assigned to extender1
