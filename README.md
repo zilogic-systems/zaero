@@ -76,19 +76,19 @@ over ADB through a USB hub, power through a PDU, and a sniffer for packet
 capture.
 
 <p align="center">
-  <img src="docs/images/automation_setup.jpg" alt="Automation setup" width="750">
+  <img src="docs/images/automation_setup.png" alt="Automation setup" width="750">
 </p>
 
 ### Standalone AP
 
 <p align="center">
-  <img src="docs/images/standalone_ap.jpg" alt="Zaero for a standalone AP" width="750">
+  <img src="docs/images/standalone_ap.png" alt="Zaero for a standalone AP" width="750">
 </p>
 
 ### Mesh network
 
 <p align="center">
-  <img src="docs/images/mesh_network.jpg" alt="Zaero for a mesh network" width="750">
+  <img src="docs/images/mesh_network.png" alt="Zaero for a mesh network" width="750">
 </p>
 
 ## Features
