@@ -108,3 +108,53 @@ class PduController(DatabaseModule, ConnectionModules):
             raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         return output.strip()
 
+    def get_pdu_hex_value(self, ports_on):
+        """Convert the list of ON port numbers into a hexadecimal value."""
+        binary_value = 0
+        for port in ports_on:
+            port = int(port)
+            if not 1 <= port <= 8:
+                raise ValueError(f"Invalid PDU port: {port}")
+            binary_value |= (1 << (port - 1))
+        binary_string = format(binary_value, '08b')
+        hex_value = format(int(binary_string, 2), '02X')
+        zi_logger.log(f"PDU Binary Value: {binary_string}, Hex Value: {hex_value}")
+        return hex_value
+
+    def pdu_write(self, device, enable_devices, turn_on):
+        """Switch enabled devices ON/OFF while keeping controller ON.
+
+        Args:
+            device: PDU device name.
+            enable_devices: List of enabled device names.
+            turn_on: True to turn ON enabled devices,
+                     False to turn OFF enabled devices.
+        """
+        zi_logger.print_context()
+        if not isinstance(turn_on, bool):
+            raise ValueError("turn_on must be True or False")
+        connection = self.__db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        ports_on = [self.__db_obj.read_from_database(device, 'controller')]
+        # Add enabled device ports when turning them ON.
+        if turn_on:
+            for dev in enable_devices:
+                port = self.__db_obj.read_from_database(device, dev)
+                ports_on.append(port)
+        # Convert port numbers into hexadecimal.
+        hex_value = self.get_pdu_hex_value(ports_on)
+        # Send Write command to PDU.
+        command = f"W{hex_value}\r"
+        zi_logger.log(f"PDU Write Command: {command.strip()}")
+        zi_logger.log(f"PDU Ports ON: {ports_on}")
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        
+        if error != '':
+            raise RuntimeError(f"PDU write command failed: {command}. stderr: {error.strip()}")
+
+        if isinstance(output, bytes):
+            output = output.decode().strip()
+        else:
+            output = str(output).strip()
+        return output
+
