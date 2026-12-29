@@ -110,3 +110,10 @@ class PduControl(DatabaseModule,UtilsModules, ConnectionModules,PlatformModules)
         pdu_obj = self._get_pdu_object(device)
         pdu_obj.pdu_reset_all(device)
         return pdu_obj
+
+    @keyword("Pdu Write")
+    def pdu_write(self, device, enable_devices, turn_on):
+        zi_logger.print_context()
+        pdu_obj = self._get_pdu_object(device)
+        pdu_obj.pdu_write(device, enable_devices, turn_on)
+        return pdu_obj
