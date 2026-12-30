@@ -220,7 +220,7 @@ class Client(DatabaseModule,
         platform_obj.check_ap_ssid_visibility(device,ssid)
             
     @keyword("Get Ap Bssid Visibility")
-    def get_client_bssid_visibility(self,
+    def get_ap_bssid_visibility(self,
                                     device: str,
                                     ssid: str) -> str:
         """
@@ -468,3 +468,60 @@ class Client(DatabaseModule,
         platform_obj = self.get_platform_module_object(platform)
         platform_obj.disconnect_wifi_client(device) 
 
+    @keyword("Interface Should Exists")
+    def interface_should_exists(self,
+                                device: str,
+                                interface_name: str) -> bool:
+        """
+        Check if the specified interface exists on the given client device.
+
+        - ``device`` is the name given to the client as mentioned
+                     in the dut.yaml config file
+
+        - ``interface_name`` is the name of the interface to check for existence.
+
+        - ``Returns`` True if the interface exists, False otherwise.
+
+        Example:
+        | ${ret} = | interface_should_exists | ap_wlan_client_1 | wlan0 |
+        | ${ret} = | interface_should_exists | ap_wlan_client_2 | eth0  |
+        """
+        zi_logger.print_context()
+        platform = self.db_obj.read_from_database(device, 'platform')
+        platform_obj = self.get_platform_module_object(platform)
+        return platform_obj.interface_should_exists(device, interface_name)
+
+    @keyword("Get Interface")
+    def get_interface(self,
+                        device: str) -> str:
+        """
+        Get interface of the specified device.
+        """
+        zi_logger.print_context()
+        platform = self.db_obj.read_from_database(device, 'platform')
+        platform_obj = self.get_platform_module_object(platform)
+        return platform_obj.get_interface(device)
+
+    @keyword("Get Interface Type")
+    def get_interface_type(self,
+                             device: str,
+                             interface_name: str) -> str:
+        """
+        Get interface type of the specified device.
+        """
+        zi_logger.print_context()
+        platform = self.db_obj.read_from_database(device, 'platform')
+        platform_obj = self.get_platform_module_object(platform)
+        return platform_obj.get_interface_type(device, interface_name)
+
+    @keyword("Check Interface Status")
+    def check_interface_status(self,
+                                device: str,
+                                interface_name: str) -> str:
+        """
+        Check interface status of the specified device.
+        """
+        zi_logger.print_context()
+        platform = self.db_obj.read_from_database(device, 'platform')
+        platform_obj = self.get_platform_module_object(platform)
+        return platform_obj.check_interface_status(device, interface_name)

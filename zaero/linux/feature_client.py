@@ -22,6 +22,7 @@ Author: Zilogic Systems <code@zilogic.com>
 import time
 import ast
 import re
+import shlex
 
 # Local Libraries
 from zaero.base.base_feature_client import BaseFeatureClient
@@ -56,7 +57,7 @@ class FeatureClient(BaseFeatureClient,
             raise Exception(f"Command execution failed : uname")
         return output
     
-    def __get_interface(self,
+    def get_interface(self,
                         device: str) -> str:
         """
         Get interface of the specified device.
@@ -90,9 +91,9 @@ class FeatureClient(BaseFeatureClient,
             raise Exception(f"Command execution failed : {command}")
         return output
 
-    def __interface_should_exists(self,
-                                  device: str,
-                                  interface: str) -> bool:
+    def interface_should_exists(self,
+                                device: str,
+                                interface: str) -> bool:
         """
         Check interface should exists given device.
         """
@@ -108,15 +109,15 @@ class FeatureClient(BaseFeatureClient,
         return True
 
     
-    def __get_interface_type(self,
+    def get_interface_type(self,
                              device,
                              interface: str) ->  str:
         """
         Retrieve the type of a network interface, such as wifi/ethernet.
         """
         zi_logger.print_context()
-        is_available = self.__interface_should_exists(device,
-                                                     interface)
+        is_available = self.interface_should_exists(device,
+                                                   interface)
 
         if not is_available:
             raise ValueError(f"Interface Error: {interface} is not Found")
@@ -134,26 +135,25 @@ class FeatureClient(BaseFeatureClient,
         return output
 
     
-    def __check_interface_status(self,
-                                 device: str,
-                                 interface: str) -> str:
+    def check_interface_status(self,
+                                device: str,
+                                interface: str) -> str:
         """
         Status of radio interface default wifi interface.
         """
         zi_logger.print_context()
         command = (
             f"ifconfig {interface} | grep flags | "
-            "awk -F'[<>]' '{split($2,a,\",\"); print a[1]}'")
+            "awk -F'[<>]' '{split($2,a,\", \"); print a[1]}'")
         
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         output, error = connection_obj.execute_command(device, command,
                                                        return_stdout=True,
                                                        return_stderr=True)
-
         if error:
             raise Exception(f"Command exection failed: {command}")
-        if output=='UP':
+        if 'UP' in output:
             return "up"
         else:
             return "down"
@@ -214,7 +214,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
 
         interface = self.db_obj.read_from_database(device, 'data_iface')
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type not in ["wifi", "ethernet"]:
             raise ValueError(f"Interface Error: {interface} " \
@@ -242,13 +242,13 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
 
         interface = self.db_obj.read_from_database(device, 'data_iface')
-        conn_type = self.__get_interface_type(device,
+        conn_type = self.get_interface_type(device,
                                                 interface).lower()
 
         if conn_type not in ["wifi", "ethernet"]:
             raise ValueError(f"Interface Error: {interface} " \
                                 "is not a WiFi/Ethernet interface")
-        status = self.__check_interface_status(device,
+        status = self.check_interface_status(device,
                                                 interface).lower()
         
         if status == 'up':
@@ -295,25 +295,25 @@ class FeatureClient(BaseFeatureClient,
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
-
         status = self.get_client_radio_state(device)
         if not status:
-            raise Exception("Radio interface is not enabled. " \
-            "Please use the keyword 'Enable Radio Interface <device>'.")
-        awk_expr = '{if ($1 == "*") print $3; else print $2}'
+            raise Exception("Radio interface is not enabled. Please use the keyword 'Enable Radio Interface <device>'.")
+        awk_expr = '{if ($1 == "*") print $2; else print $1}'
         command = (
-            "nmcli device wifi list | "
-            f"grep -im1 ' {ssid} ' | "
+            f"nmcli device wifi list | "
+            f"grep -im1 {shlex.quote(ssid)} | "
             f"awk '{awk_expr}'")
-        output, error = connection_obj.execute_command(device, command,
-                                                       return_stderr=True)
+        output, error = connection_obj.execute_command(
+            device,
+            command,
+            return_stdout=True,
+            return_stderr=True)
         if error:
-            raise Exception(f"Command execution failed : {command}")
-
+            raise Exception(f"Command execution failed: {command}\nError: {error}")
         bssid_match = re.search(r'([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}', output)
-
         if bssid_match:
-            return bssid_match.group()
+            return bssid_match.group().upper()
+        raise Exception(f"BSSID not found for SSID: {ssid}")
 
     
     def connect_client_to_ssid(self,
@@ -333,7 +333,7 @@ class FeatureClient(BaseFeatureClient,
 
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} is not a WiFi interface")
@@ -392,7 +392,7 @@ class FeatureClient(BaseFeatureClient,
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -420,7 +420,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -449,7 +449,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if not conn_type in ['ethernet', 'wifi']:
             raise TypeError(f"Invalid {conn_type} connections detected")
@@ -477,7 +477,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != 'wifi':
             raise TypeError(f"Invalid {conn_type} connections detected")
@@ -512,7 +512,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -543,7 +543,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -573,7 +573,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -602,7 +602,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -630,7 +630,7 @@ class FeatureClient(BaseFeatureClient,
         connection_obj = self.get_connection_module_object(connection)
         interface = self.db_obj.read_from_database(device, 'data_iface')
 
-        conn_type = self.__get_interface_type(device, interface).lower()
+        conn_type = self.get_interface_type(device, interface).lower()
 
         if conn_type != "wifi":
             raise ValueError(f"Interface Error: {interface} " \
@@ -650,4 +650,3 @@ class FeatureClient(BaseFeatureClient,
         zi_logger.log(output)
         if output != 'disconnected':
             raise ValueError(f"Failed to disconnect device '{interface}'")
-    
