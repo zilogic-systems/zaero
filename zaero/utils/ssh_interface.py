@@ -16,9 +16,7 @@
 Author: Zilogic Systems <code@zilogic.com>
 """
 
-import string
-import random
-
+import shlex
 import paramiko
 
 from scp import SCPClient
@@ -317,8 +315,7 @@ class SshInterface(DatabaseModule):
             zi_logger.log(f"could not login with {device}", status="ERROR")
             zi_logger.log(f"{err}", status="ERROR")
             return False
-            #raise Exception(f"{err}")
-        
+            #raise Exception(f"{err}")          
 
     def execute_command(self, # pylint: disable=R0913
                         device: str,
@@ -345,17 +342,26 @@ class SshInterface(DatabaseModule):
         ``raise`` a runtime error if could not execute the command in remote device
 
         Example:
-        | Execute Ssh Command | ap | ls -l /                        | return_stderr=True |
-        | Execute Ssh Command | ap | uci set wireless.0.channel=11  | return_rc = True   |
+        | Execute Ssh Command | ap     | ls -l /                        | return_stderr=True |
+        | Execute Ssh Command | ap     | uci set wireless.0.channel=11  | return_rc = True   |
         """
         zi_logger.print_context()
         if not self.is_device_alive(device):
             raise RuntimeError(f"Could not execute the command since the device {device} is not alive")
         try:
             out = None
+            password = None
+            client = SshInterface.__objects[device]['client']
+            username = client.get_transport().get_username()
+            if username != 'root':
+                password = SshInterface.__objects[device].get('password')
+                command = f"sudo -S -p '' sh -c {shlex.quote(command.strip())}"
             zi_logger.log(f"COMMAND : {command}")
             if blocking_call:
-                _stdin, stdout, stderr = SshInterface.__objects[device]['client'].exec_command(command, timeout=timeout)
+                stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
+                if password:
+                    stdin.write(password + "\n")
+                    stdin.flush()
                 output = stdout.read().decode('utf-8').strip()
                 error = stderr.read().decode('utf-8').strip()
                 return_code = stdout.channel.recv_exit_status()
@@ -376,16 +382,17 @@ class SshInterface(DatabaseModule):
                 elif not return_stdout and return_stderr and return_rc:
                     out =  error, return_code
             if not blocking_call:
-                channel = SshInterface.__objects[device]['client'].get_transport().open_session()
+                channel = client.get_transport().open_session()
                 channel.exec_command(command)
+                if password:
+                    channel.sendall(password + "\n")
                 out =  None
             zi_logger.log(f"OUTPUT : {out}")
             return out
         except Exception as err: # pylint: disable=broad-except
             zi_logger.log(f"Could not execute the command - {command}", status="ERROR")
             raise RuntimeError(err) from err
-
-    
+        
     def close_all_connections(self):
         """
         Close all the established SSH connections
@@ -493,4 +500,3 @@ class SshInterface(DatabaseModule):
                             the device - {device}") from err
         finally:
             scp.close()
-        
