@@ -71,7 +71,7 @@ class PacketSniffer(DatabaseModule,
 
     def __check_monitor_mode(self,
                              device: str,
-                             interface: str) -> bool:
+                             interface: str = None) -> bool:
         """
         Get the current mode of the wireless interface.
 
@@ -232,7 +232,7 @@ class PacketSniffer(DatabaseModule,
 
     def __check_monitor_channel(self,
                                 device: str,
-                                interface: str) -> str:
+                                interface: str = None) -> str:
         """
         Get the current channel of the monitor interface.
 
@@ -261,7 +261,7 @@ class PacketSniffer(DatabaseModule,
 
     def __check_monitor_bandwidth(self,
                                   device : str,
-                                  interface: str) -> str:
+                                  interface: str = None) -> str:
         """
         Get the current channel width of the monitor interface.
 
@@ -463,7 +463,7 @@ class PacketSniffer(DatabaseModule,
         if error:
             raise RuntimeError(f"Command execution failed: {command}")
 
-        return True
+        return filename
 
     def stop_frame_sniffing(self,
                             device: str) -> bool:

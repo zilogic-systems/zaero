@@ -171,3 +171,15 @@ pdu:
     extender2: 3                     # PDU outlet number assigned to extender2
     extender3: 4                     # PDU outlet number assigned to extender3
 
+sniffer:
+    device_present: True                                # Indicates whether the sniffer device is available in the test setup
+    type: 'zaero'                                       # Specifies the device type or automation framework
+    connection: 'ssh'                                   # Defines SSH as the connection method
+    platform: 'linux'                                   # Specifies the operating system platform of the sniffer
+    login_ip: '172.16.128.134'                          # IP address used to access the sniffer device
+    port: 22                                            # SSH port used to establish the connection
+    ssh_tunnel: False                                   # Indicates whether an SSH tunnel is required
+    username: 'sujitha'                                 # Username used for SSH authentication
+    password: 'input@123'                               # Password used for SSH authentication
+    pcap_local_dir: /home/testing/802_captures          # Local directory where captured PCAP files are stored
+    pcap_remote_dir: /home/sniffer/captures_802         # Remote directory on the sniffer where PCAP files are saved
